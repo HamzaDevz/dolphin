@@ -85,7 +85,7 @@ jobs:
           exit $status
 
       - name: Submodules
-        if: steps.up.outputs.merge != 'none'
+        if: steps.up.outputs.merge != 'none' && true
         run: git submodule update --init --recursive --jobs 8
 
       - name: Free disk space
@@ -138,9 +138,11 @@ jobs:
           CMAKE_CXX_COMPILER_LAUNCHER: ccache
         run: |
           set -euo pipefail
+          touch "$RUNNER_TEMP/stamp"
           cd Source/Android
           ./gradlew assembleRelease -Pandroid.injected.build.abi=arm64-v8a --console=plain
-          cp app/build/outputs/apk/release/*.apk "$RUNNER_TEMP/odin3.apk"
+          find . -path '*/outputs/apk/*' -name '*.apk' -newer "$RUNNER_TEMP/stamp" -exec cp {} "$RUNNER_TEMP/odin3.apk" ';'
+          test -f "$RUNNER_TEMP/odin3.apk"
           ccache -s | tail -n 3
 
       - name: Keep the caches, even from a failed build
