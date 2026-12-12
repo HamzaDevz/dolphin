@@ -5,6 +5,7 @@ package org.dolphinemu.dolphinemu.fragments
 import android.content.Context
 import android.graphics.Rect
 import android.os.Bundle
+import android.os.Environment
 import android.view.LayoutInflater
 import android.view.SurfaceHolder
 import android.view.View
@@ -175,6 +176,19 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
         NativeLibrary.StopEmulation()
     }
 
+    /**
+     * Select+Start: saves a resume state for this game, then stops. The next launch of the same
+     * game boots from that state and deletes it.
+     */
+    fun saveExitStateAndStop() {
+        if (!launchSystemMenu) {
+            context?.let { saveExitState(it, gamePaths) }
+        }
+        stopEmulation()
+    }
+
+    private fun exitStatePath(): String? = context?.let { exitStatePath(it, gamePaths) }
+
     fun startConfiguringControls() {
         binding.doneControlConfig?.visibility = View.VISIBLE
         inputOverlay?.editMode = true
@@ -215,6 +229,7 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
         runWhenSurfaceIsValid = false
         if (NativeLibrary.IsUninitialized()) {
             NativeLibrary.SetIsBooting()
+            val exitState = exitStatePath()?.takeIf { File(it).isFile }
             val emulationThread = Thread({
                 // Don't load temporary saves when launching Netplay, this path can trigger
                 // when a game starts due to orientation changes caused by a mismatch in menu
@@ -253,7 +268,12 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
                     val paths = requireNotNull(gamePaths) {
                         "Cannot start emulation without any game paths"
                     }
-                    NativeLibrary.Run(paths, riivolution)
+                    if (exitState != null && !loadPreviousTemporaryState) {
+                        Log.info("[EmulationFragment] Resuming from exit state $exitState")
+                        NativeLibrary.Run(paths, riivolution, exitState, true)
+                    } else {
+                        NativeLibrary.Run(paths, riivolution)
+                    }
                 }
                 EmulationActivity.stopIgnoringLaunchRequests()
             }, "NativeEmulation")
@@ -272,6 +292,26 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
         get() = "${requireContext().filesDir}${File.separator}temp.sav"
 
     companion object {
+        // On the SD card when there is one: internal storage is nearly full on the Odin 3.
+        private fun exitStatePath(context: Context, paths: Array<String>?): String? {
+            if (paths.isNullOrEmpty()) return null
+            val base = context.getExternalFilesDirs(null).filterNotNull().firstOrNull {
+                runCatching { Environment.isExternalStorageRemovable(it) }.getOrDefault(false)
+            } ?: context.filesDir
+            val key = paths.joinToString("\n").hashCode().toUInt().toString(16)
+            return "$base${File.separator}exit_states${File.separator}$key.sav"
+        }
+
+        /** Saves a resume state for the running game, loaded by its next launch. */
+        @JvmStatic
+        fun saveExitState(context: Context, paths: Array<String>?) {
+            val path = exitStatePath(context, paths) ?: return
+            if (!NativeLibrary.IsRunning() || NetplayManager.activeSession != null) return
+            File(path).parentFile?.mkdirs()
+            Log.info("[EmulationFragment] Saving exit state to $path")
+            NativeLibrary.SaveStateAs(path)
+        }
+
         private const val KEY_GAMEPATHS = "gamepaths"
         private const val KEY_RIIVOLUTION = "riivolution"
         private const val KEY_SYSTEM_MENU = "systemMenu"

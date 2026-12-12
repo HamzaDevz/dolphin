@@ -615,7 +615,7 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
         }
         Log.info("[EmulationActivity] Select+Start: leaving the game")
         exitingToFrontend = true
-        emulationFragment?.stopEmulation() ?: finish()
+        emulationFragment?.saveExitStateAndStop() ?: finish()
         return true
     }
 
@@ -1198,6 +1198,7 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
                 return
             }
             pendingLaunch = { launch(activity, filePaths, riivolution, true) }
+            EmulationFragment.saveExitState(activity, runningPaths)
             NativeLibrary.StopEmulation()
         }
 
