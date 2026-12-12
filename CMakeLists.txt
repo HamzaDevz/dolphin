@@ -51,12 +51,12 @@ endif()
 
 # Minimum required versions
 # Toolsets
-set(Xcode_min_version 26.0)
+set(Xcode_min_version 16.0)
 set(MSVC_toolset_min_version 143)
 # Compilers
 set(GCC_min_version 12)
 set(Clang_min_version 18)
-set(AppleClang_min_version 21.0.0)
+set(AppleClang_min_version 16.0.0)
 set(MSVC_min_version 19.32)
 # Standard libraries
 set(libstdc++_min_version 12) # This should match GCC_min_version's major version.
@@ -108,8 +108,6 @@ option(ENABLE_QT "Enable Qt (Default)" ON)
 option(ENABLE_LTO "Enables Link Time Optimization" OFF)
 option(ENABLE_GENERIC "Enables generic build that should run on any little-endian host" OFF)
 option(ENABLE_HEADLESS "Enables running Dolphin as a headless variant" OFF)
-option(ENABLE_ALSA "Enables ALSA sound backend" ON)
-option(ENABLE_PULSEAUDIO "Enables PulseAudio sound backend" ON)
 option(ENABLE_CUBEB "Enables Cubeb sound backend" ON)
 option(ENABLE_LLVM "Enables LLVM support, for disassembly" ON)
 option(ENABLE_TESTS "Enables building the unit tests" ON)
