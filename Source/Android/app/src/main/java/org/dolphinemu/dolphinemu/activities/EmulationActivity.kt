@@ -66,6 +66,7 @@ import org.dolphinemu.dolphinemu.ui.main.ThemeProvider
 import org.dolphinemu.dolphinemu.utils.AfterDirectoryInitializationRunner
 import org.dolphinemu.dolphinemu.utils.DirectoryInitialization
 import org.dolphinemu.dolphinemu.utils.FileBrowserHelper
+import org.dolphinemu.dolphinemu.utils.Log
 import org.dolphinemu.dolphinemu.utils.RateLimiter
 import org.dolphinemu.dolphinemu.utils.ThemeHelper
 import kotlin.math.roundToInt
@@ -78,6 +79,8 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
     override var themeId = 0
 
     private var menuVisible = false
+    private val exitComboHeld = SparseIntArray()
+    private var exitingToFrontend = false
 
     var isActivityRecreated = false
     private var paths: Array<String>? = null
@@ -568,8 +571,37 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
         }
     }
 
+    // Select+Start held together on one pad closes the game and goes back to the frontend that
+    // launched it (ES-DE), the same exit in every emulator of the console
+    private fun handleExitCombo(event: KeyEvent): Boolean {
+        val bit = when (event.keyCode) {
+            KeyEvent.KEYCODE_BUTTON_SELECT -> 1
+            KeyEvent.KEYCODE_BUTTON_START -> 2
+            else -> return false
+        }
+        val held = exitComboHeld.get(event.deviceId)
+        if (event.action == KeyEvent.ACTION_UP) {
+            exitComboHeld.put(event.deviceId, held and bit.inv())
+            return false
+        }
+        if (event.action != KeyEvent.ACTION_DOWN || event.repeatCount != 0) {
+            return false
+        }
+        exitComboHeld.put(event.deviceId, held or bit)
+        if ((held or bit) != 3 || exitingToFrontend) {
+            return false
+        }
+        Log.info("[EmulationActivity] Select+Start: leaving the game")
+        exitingToFrontend = true
+        emulationFragment?.stopEmulation() ?: finish()
+        return true
+    }
+
     // Gets button presses
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (handleExitCombo(event)) {
+            return true
+        }
         if (!menuVisible) {
             if (ControllerInterface.dispatchKeyEvent(event)) {
                 return true
