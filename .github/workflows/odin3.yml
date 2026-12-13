@@ -146,7 +146,7 @@ jobs:
           set -euo pipefail
           touch "$RUNNER_TEMP/stamp"
           cd Source/Android
-          ./gradlew assembleRelease -Pandroid.injected.build.abi=arm64-v8a --console=plain
+          ./gradlew assembleRelease -Pandroid.injected.build.abi=arm64-v8a -Pandroid.injected.testOnly=false --console=plain
           if [ ! -f "$RUNNER_TEMP/odin3.apk" ]; then
             find "$GITHUB_WORKSPACE" -path '*/build/*' -name '*.apk' -newer "$RUNNER_TEMP/stamp" | tee "$RUNNER_TEMP/apks"
             apk=$(grep -v -e androidTest -e unsigned "$RUNNER_TEMP/apks" | grep -i -e release -e odin3 | head -n 1)
