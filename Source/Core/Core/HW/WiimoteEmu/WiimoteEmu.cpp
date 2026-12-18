@@ -808,20 +808,16 @@ void Wiimote::LoadGamepadDefaults(const ControllerInterface& ciface,
   qualifier.FromDevice(&device);
   SetDefaultDevice(qualifier);
 
-  // A on the right face button, B on the bottom one and on the right trigger, except on the
-  // handheld's own gamepad, which reports the Nintendo layout.
-  if (device.GetName() == InputCommon::BUILT_IN_GAMEPAD)
-  {
-    m_buttons->SetControlExpression(0, any_of({"Button A"}));
-    m_buttons->SetControlExpression(1, any_of({"Axis 22+", "Button R2"}));
-  }
-  else
-  {
-    m_buttons->SetControlExpression(0, any_of({"Button B"}));
-    m_buttons->SetControlExpression(1, any_of({"Button A", "Axis 18+", "Axis 22+", "Button R2"}));
-  }
-  m_buttons->SetControlExpression(2, any_of({"Button X"}));   // 1
-  m_buttons->SetControlExpression(3, any_of({"Button Y"}));   // 2
+  // A on the right face button, B on the bottom one and on the right trigger (the handheld's own
+  // gamepad reports the Nintendo layout: its bottom button is "Button B", the others' is
+  // "Button A"). 1 sits on top and 2 on the left, by the same place-for-place rule.
+  const bool built_in = device.GetName() == InputCommon::BUILT_IN_GAMEPAD;
+  m_buttons->SetControlExpression(0, any_of({built_in ? "Button A" : "Button B"}));
+  m_buttons->SetControlExpression(
+      1, built_in ? any_of({"Button B", "Axis 22+", "Button R2"})
+                  : any_of({"Button A", "Axis 18+", "Axis 22+", "Button R2"}));
+  m_buttons->SetControlExpression(2, any_of({built_in ? "Button X" : "Button Y"}));  // 1
+  m_buttons->SetControlExpression(3, any_of({built_in ? "Button Y" : "Button X"}));  // 2
   m_buttons->SetControlExpression(4, any_of({"Select"}));     // -
   m_buttons->SetControlExpression(5, any_of({"Start"}));      // +
   m_buttons->SetControlExpression(6, any_of({"Button L3"}));  // Home

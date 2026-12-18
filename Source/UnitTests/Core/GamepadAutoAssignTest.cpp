@@ -10,6 +10,12 @@
 
 #include <gtest/gtest.h>
 
+#include "Core/HW/GCPadEmu.h"
+#include "Core/HW/WiimoteEmu/WiimoteEmu.h"
+#include "InputCommon/ControlReference/ControlReference.h"
+#include "InputCommon/ControllerEmu/Control/Control.h"
+#include "InputCommon/ControllerEmu/ControlGroup/ControlGroup.h"
+#include "InputCommon/ControllerInterface/ControllerInterface.h"
 #include "InputCommon/ControllerInterface/CoreDevice.h"
 #include "InputCommon/GamepadAutoAssign.h"
 
@@ -46,12 +52,21 @@ public:
   };
 
   explicit FakeGamepad(std::initializer_list<std::string> inputs)
+      : FakeGamepad("Xbox Wireless Controller", inputs)
+  {
+  }
+  // Built with parentheses: braces would read the name as one more input.
+  FakeGamepad(std::string name, std::initializer_list<std::string> inputs)
+      : m_name(std::move(name))
   {
     for (const std::string& input : inputs)
       AddInput(new FakeInput(input));
   }
-  std::string GetName() const override { return "Xbox Wireless Controller"; }
+  std::string GetName() const override { return m_name; }
   std::string GetSource() const override { return "Android"; }
+
+private:
+  std::string m_name;
 };
 
 // The Odin alone, as when a game starts.
@@ -60,6 +75,11 @@ GamepadPlayers OdinAlone()
   GamepadPlayers players(4);
   players.Refresh({ODIN}, ALL_PORTS, false);
   return players;
+}
+
+std::string Expression(const ControllerEmu::ControlGroup& group, int control)
+{
+  return group.controls[control]->control_ref->GetExpression();
 }
 }  // namespace
 
@@ -208,4 +228,65 @@ TEST(GamepadHotplug, SettlesOnceAfterTheDevicesStopChanging)
   EXPECT_FALSE(hotplug.TakeSettled(t + 500ms));
   EXPECT_TRUE(hotplug.TakeSettled(t + 590ms));
   EXPECT_FALSE(hotplug.TakeSettled(t + 1s));
+}
+
+// The Odin reports the Nintendo layout: "Button A" on the right, "Button B" at the bottom,
+// "Button X" on top, "Button Y" on the left. The other gamepads report the Xbox one: "Button A" at
+// the bottom, "Button B" on the right, "Button X" on the left, "Button Y" on top.
+TEST(GamepadDefaults, PlayerTwoFindsTheGameCubeButtonsWherePlayerOneHasThem)
+{
+  const FakeGamepad odin(std::string(InputCommon::BUILT_IN_GAMEPAD),
+                         {"Button A", "Button B", "Button X", "Button Y"});
+  const FakeGamepad xbox{"Button A", "Button B", "Button X", "Button Y"};
+  GCPad player_1(0);
+  GCPad player_2(1);
+  player_1.LoadGamepadDefaults(g_controller_interface, odin);
+  player_2.LoadGamepadDefaults(g_controller_interface, xbox);
+
+  const auto& odin_buttons = *player_1.GetGroup(PadGroup::Buttons);
+  EXPECT_EQ(Expression(odin_buttons, 0), "`Button A`");  // A on the right
+  EXPECT_EQ(Expression(odin_buttons, 1), "`Button B`");  // B at the bottom
+  EXPECT_EQ(Expression(odin_buttons, 2), "`Button X`");  // X on top
+  EXPECT_EQ(Expression(odin_buttons, 3), "`Button Y`");  // Y on the left
+
+  const auto& xbox_buttons = *player_2.GetGroup(PadGroup::Buttons);
+  EXPECT_EQ(Expression(xbox_buttons, 0), "`Button B`");
+  EXPECT_EQ(Expression(xbox_buttons, 1), "`Button A`");
+  EXPECT_EQ(Expression(xbox_buttons, 2), "`Button Y`");
+  EXPECT_EQ(Expression(xbox_buttons, 3), "`Button X`");
+}
+
+TEST(GamepadDefaults, PlayerTwoFindsTheWiiRemoteButtonsWherePlayerOneHasThem)
+{
+  const FakeGamepad odin(std::string(InputCommon::BUILT_IN_GAMEPAD),
+                         {"Button A", "Button B", "Button X", "Button Y", "Axis 22+", "Button R2"});
+  const FakeGamepad xbox{"Button A", "Button B", "Button X", "Button Y",
+                         "Axis 18+", "Axis 22+", "Button R2"};
+  WiimoteEmu::Wiimote player_1(0);
+  WiimoteEmu::Wiimote player_2(1);
+  player_1.LoadGamepadDefaults(g_controller_interface, odin);
+  player_2.LoadGamepadDefaults(g_controller_interface, xbox);
+
+  const auto& odin_buttons = *player_1.GetWiimoteGroup(WiimoteEmu::WiimoteGroup::Buttons);
+  EXPECT_EQ(Expression(odin_buttons, 0), "`Button A`");  // A on the right
+  EXPECT_EQ(Expression(odin_buttons, 1), "`Button B` | `Axis 22+` | `Button R2`");  // B, bottom too
+  EXPECT_EQ(Expression(odin_buttons, 2), "`Button X`");  // 1 on top
+  EXPECT_EQ(Expression(odin_buttons, 3), "`Button Y`");  // 2 on the left
+
+  const auto& xbox_buttons = *player_2.GetWiimoteGroup(WiimoteEmu::WiimoteGroup::Buttons);
+  EXPECT_EQ(Expression(xbox_buttons, 0), "`Button B`");
+  EXPECT_EQ(Expression(xbox_buttons, 1), "`Button A` | `Axis 18+` | `Axis 22+` | `Button R2`");
+  EXPECT_EQ(Expression(xbox_buttons, 2), "`Button Y`");
+  EXPECT_EQ(Expression(xbox_buttons, 3), "`Button X`");
+}
+
+TEST(GamepadDefaults, LeavesUnmappedTheFaceButtonsAGamepadLacks)
+{
+  const FakeGamepad gamepad{"Button A"};
+  GCPad pad(1);
+  pad.LoadGamepadDefaults(g_controller_interface, gamepad);
+
+  const auto& buttons = *pad.GetGroup(PadGroup::Buttons);
+  EXPECT_EQ(Expression(buttons, 0), "");            // A: no button on the right
+  EXPECT_EQ(Expression(buttons, 1), "`Button A`");  // B at the bottom
 }

@@ -278,13 +278,13 @@ void GCPad::LoadGamepadDefaults(const ControllerInterface& ciface, const ciface:
   qualifier.FromDevice(&device);
   SetDefaultDevice(qualifier);
 
-  // Buttons where they are on the GameCube controller (B left of A, X right of it), except on the
-  // handheld's own gamepad, which reports the Nintendo layout and keeps its labels.
+  // Every gamepad gets the handheld's layout, place for place: A right, B bottom, X top, Y left.
+  // The handheld's own gamepad reports the Nintendo layout, the others the Xbox one.
   const bool built_in = device.GetName() == InputCommon::BUILT_IN_GAMEPAD;
-  m_buttons->SetControlExpression(0, any_of({"Button A"}));
-  m_buttons->SetControlExpression(1, any_of({built_in ? "Button B" : "Button X"}));
-  m_buttons->SetControlExpression(2, any_of({built_in ? "Button X" : "Button B"}));
-  m_buttons->SetControlExpression(3, any_of({"Button Y"}));
+  m_buttons->SetControlExpression(0, any_of({built_in ? "Button A" : "Button B"}));
+  m_buttons->SetControlExpression(1, any_of({built_in ? "Button B" : "Button A"}));
+  m_buttons->SetControlExpression(2, any_of({built_in ? "Button X" : "Button Y"}));
+  m_buttons->SetControlExpression(3, any_of({built_in ? "Button Y" : "Button X"}));
   m_buttons->SetControlExpression(4, any_of({"Button R1"}));  // Z
   m_buttons->SetControlExpression(5, any_of({"Start"}));
 
