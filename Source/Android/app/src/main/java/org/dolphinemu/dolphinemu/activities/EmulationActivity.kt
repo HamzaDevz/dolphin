@@ -1314,7 +1314,7 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
         // resume it if it is the same game, else end it and start the new one.
         private fun switchGame(activity: FragmentActivity, filePaths: Array<String>, riivolution: Boolean) {
             if (filePaths contentEquals runningPaths) {
-                performLaunchChecks(activity, true) { launchWithoutChecks(activity, filePaths, riivolution) }
+                performLaunchChecks(activity, true, filePaths) { launchWithoutChecks(activity, filePaths, riivolution) }
                 return
             }
             pendingLaunch = { launch(activity, filePaths, riivolution, true) }

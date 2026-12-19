@@ -46,6 +46,7 @@ import org.dolphinemu.dolphinemu.features.settings.model.FloatSetting
 import org.dolphinemu.dolphinemu.features.settings.model.IntSetting
 import org.dolphinemu.dolphinemu.features.settings.model.PostProcessing
 import org.dolphinemu.dolphinemu.features.settings.model.ScaledIntSetting
+import org.dolphinemu.dolphinemu.features.settings.model.SharedPreferenceStringSetting
 import org.dolphinemu.dolphinemu.features.settings.model.Settings
 import org.dolphinemu.dolphinemu.features.settings.model.StringSetting
 import org.dolphinemu.dolphinemu.features.settings.model.view.DateTimeChoiceSetting
@@ -2744,7 +2745,7 @@ class SettingsFragmentPresenter(
             addControllerPerGameSettings(sl, gbaPad, gbaPadNumber)
         } else {
             addControllerMetaSettings(sl, gbaPad)
-            addControllerMappingSettings(sl, gbaPad, null)
+            addControllerMappingSettings(sl, gbaPad, gbaPadNumber, null)
         }
     }
 
