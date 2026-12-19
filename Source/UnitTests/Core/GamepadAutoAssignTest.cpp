@@ -10,7 +10,10 @@
 
 #include <gtest/gtest.h>
 
+#include "Core/HW/GBAPadEmu.h"
+#include "Core/HW/GCPad.h"
 #include "Core/HW/GCPadEmu.h"
+#include "Core/HW/SI/SI_Device.h"
 #include "Core/HW/WiimoteEmu/WiimoteEmu.h"
 #include "InputCommon/ControlReference/ControlReference.h"
 #include "InputCommon/ControllerEmu/Control/Control.h"
@@ -289,4 +292,107 @@ TEST(GamepadDefaults, LeavesUnmappedTheFaceButtonsAGamepadLacks)
   const auto& buttons = *pad.GetGroup(PadGroup::Buttons);
   EXPECT_EQ(Expression(buttons, 0), "");            // A: no button on the right
   EXPECT_EQ(Expression(buttons, 1), "`Button A`");  // B at the bottom
+}
+
+// Four Swords Adventures: every player plays on the Game Boy Advance plugged in their port.
+TEST(GamepadPorts, AnEmulatedGBATakesAGamepad)
+{
+  using namespace SerialInterface;
+  EXPECT_TRUE(Pad::PortTakesGamepad(SIDEVICE_GC_GBA_EMULATED, false));
+  EXPECT_TRUE(Pad::PortTakesGamepad(SIDEVICE_GC_CONTROLLER, false));
+  EXPECT_TRUE(Pad::PortTakesGamepad(SIDEVICE_NONE, false));
+  EXPECT_FALSE(Pad::PortTakesGamepad(SIDEVICE_GC_GBA, false));  // a real GBA, over the network
+  EXPECT_FALSE(Pad::PortTakesGamepad(SIDEVICE_GC_KEYBOARD, false));
+}
+
+// The adapter's controllers skip the gamepad mappings, so they could not play a GBA.
+TEST(GamepadPorts, AnAdapterControllerTakesNoEmulatedGBA)
+{
+  using namespace SerialInterface;
+  EXPECT_FALSE(Pad::PortTakesGamepad(SIDEVICE_GC_GBA_EMULATED, true));
+  EXPECT_TRUE(Pad::PortTakesGamepad(SIDEVICE_GC_CONTROLLER, true));
+  EXPECT_TRUE(Pad::PortTakesGamepad(SIDEVICE_NONE, true));
+}
+
+TEST(GamepadPlayers, FourGamepadsPlayTheFourEmulatedGBAs)
+{
+  const std::string OTHER = "Android/5/Other";
+  std::vector<bool> ports;
+  for (int i = 0; i < 4; ++i)
+    ports.push_back(Pad::PortTakesGamepad(SerialInterface::SIDEVICE_GC_GBA_EMULATED, false));
+
+  GamepadPlayers players(4);
+  EXPECT_EQ(players.Refresh({ODIN, XBOX, DS4, LIC, OTHER}, ports, false), (std::vector<int>{0}));
+  EXPECT_EQ(players.Join(XBOX, ports), 0);
+  EXPECT_EQ(players.Join(DS4, ports), 1);
+  EXPECT_EQ(players.Join(LIC, ports), 2);
+  EXPECT_EQ(players.Join(OTHER, ports), 3);
+  // The GBA ports keep their players.
+  EXPECT_EQ(players.Refresh({ODIN, XBOX, DS4, LIC, OTHER}, ports, false), (std::vector<int>{}));
+  EXPECT_EQ(Players(players), (std::vector<std::string>{XBOX, DS4, LIC, OTHER}));
+}
+
+// The GBA's A sits on the right and its B at the bottom: they take the gamepad's right and bottom
+// face buttons, like the GameCube controller's A and B.
+TEST(GamepadDefaults, PlayerTwoFindsTheGBAButtonsWherePlayerOneHasThem)
+{
+  const FakeGamepad odin(std::string(InputCommon::BUILT_IN_GAMEPAD),
+                         {"Button A", "Button B", "Button L1", "Button R1", "Select", "Start"});
+  const FakeGamepad xbox{"Button A", "Button B", "Button L1", "Button R1", "Select", "Start"};
+  GBAPad player_1(0);
+  GBAPad player_2(1);
+  player_1.LoadGamepadDefaults(g_controller_interface, odin);
+  player_2.LoadGamepadDefaults(g_controller_interface, xbox);
+
+  const auto& odin_buttons = *player_1.GetGroup(GBAPadGroup::Buttons);
+  EXPECT_EQ(Expression(odin_buttons, 0), "`Button B`");  // B at the bottom
+  EXPECT_EQ(Expression(odin_buttons, 1), "`Button A`");  // A on the right
+  EXPECT_EQ(Expression(odin_buttons, 2), "`Button L1`");  // L
+  EXPECT_EQ(Expression(odin_buttons, 3), "`Button R1`");  // R
+  EXPECT_EQ(Expression(odin_buttons, 4), "`Select`");
+  EXPECT_EQ(Expression(odin_buttons, 5), "`Start`");
+
+  const auto& xbox_buttons = *player_2.GetGroup(GBAPadGroup::Buttons);
+  EXPECT_EQ(Expression(xbox_buttons, 0), "`Button A`");
+  EXPECT_EQ(Expression(xbox_buttons, 1), "`Button B`");
+  EXPECT_EQ(Expression(xbox_buttons, 2), "`Button L1`");
+  EXPECT_EQ(Expression(xbox_buttons, 3), "`Button R1`");
+  EXPECT_EQ(Expression(xbox_buttons, 4), "`Select`");
+  EXPECT_EQ(Expression(xbox_buttons, 5), "`Start`");
+}
+
+// Link walks with the GBA's D-Pad: the gamepad's D-Pad and its left stick both move him.
+TEST(GamepadDefaults, TheGBADPadFollowsTheHatAndTheLeftStick)
+{
+  const FakeGamepad gamepad{"Axis 16-", "Axis 16+", "Axis 15-", "Axis 15+",
+                            "Axis 1-",  "Axis 1+",  "Axis 0-",  "Axis 0+"};
+  GBAPad pad(1);
+  pad.LoadGamepadDefaults(g_controller_interface, gamepad);
+
+  const auto& dpad = *pad.GetGroup(GBAPadGroup::DPad);
+  EXPECT_EQ(Expression(dpad, 0), "`Axis 16-` | `Axis 1-`");  // Up
+  EXPECT_EQ(Expression(dpad, 1), "`Axis 16+` | `Axis 1+`");  // Down
+  EXPECT_EQ(Expression(dpad, 2), "`Axis 15-` | `Axis 0-`");  // Left
+  EXPECT_EQ(Expression(dpad, 3), "`Axis 15+` | `Axis 0+`");  // Right
+}
+
+TEST(GamepadDefaults, TheGBAPlaysOnTheGamepadThatJoined)
+{
+  const FakeGamepad xbox{"Button A"};
+  GBAPad pad(2);
+  pad.LoadGamepadDefaults(g_controller_interface, xbox);
+  EXPECT_EQ(pad.GetDefaultDevice().source, "Android");
+  EXPECT_EQ(pad.GetDefaultDevice().name, "Xbox Wireless Controller");
+}
+
+TEST(GamepadDefaults, LeavesUnmappedTheGBAButtonsAGamepadLacks)
+{
+  const FakeGamepad gamepad{"Button A"};
+  GBAPad pad(1);
+  pad.LoadGamepadDefaults(g_controller_interface, gamepad);
+
+  const auto& buttons = *pad.GetGroup(GBAPadGroup::Buttons);
+  EXPECT_EQ(Expression(buttons, 0), "`Button A`");  // B at the bottom
+  EXPECT_EQ(Expression(buttons, 1), "");            // A: no button on the right
+  EXPECT_EQ(Expression(buttons, 5), "");            // Start
 }

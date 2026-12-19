@@ -15,6 +15,11 @@ namespace ControllerEmu
 class ControlGroup;
 }
 
+namespace SerialInterface
+{
+enum SIDevices : int;
+}
+
 namespace Pad
 {
 void Shutdown();
@@ -32,6 +37,10 @@ void UpdatePlayers();
 void ApplyPlayers();
 void GenerateDynamicInputTextures();
 bool IsInitialized();
+
+// Whether a gamepad can take this serial port. A GameCube adapter controller bypasses the
+// controller interface, so it could never drive an emulated GBA.
+bool PortTakesGamepad(SerialInterface::SIDevices device_type, bool gc_adapter);
 
 InputConfig* GetConfig();
 

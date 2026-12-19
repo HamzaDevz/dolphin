@@ -71,7 +71,7 @@ android {
             } else {
                 signingConfigs.getByName("debug")
             }
-            applicationIdSuffix = ".odin3"
+            applicationIdSuffix = if (project.hasProperty("fsatest")) ".odin3.fsatest" else ".odin3"
 
             resValue("string", "app_name_suffixed", "Dolphin Emulator")
             isMinifyEnabled = true
