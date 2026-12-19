@@ -251,6 +251,7 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
         if (savedInstanceState == null) {
             // Get params we were passed
             paths = intent.getStringArrayExtra(EXTRA_SELECTED_GAMES)
+                ?: intent.getStringExtra(EXTRA_SELECTED_GAMES)?.let { arrayOf(it) }
             riivolution = intent.getBooleanExtra(EXTRA_RIIVOLUTION, false)
             launchSystemMenu = intent.getBooleanExtra(EXTRA_SYSTEM_MENU, false)
             hasUserPausedEmulation =
