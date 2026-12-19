@@ -11,9 +11,11 @@
 #include <gtest/gtest.h>
 
 #include "Core/HW/GCPadEmu.h"
+#include "Core/HW/WiimoteEmu/Extension/Classic.h"
 #include "Core/HW/WiimoteEmu/WiimoteEmu.h"
 #include "InputCommon/ControlReference/ControlReference.h"
 #include "InputCommon/ControllerEmu/Control/Control.h"
+#include "InputCommon/ControllerEmu/ControlGroup/Attachments.h"
 #include "InputCommon/ControllerEmu/ControlGroup/ControlGroup.h"
 #include "InputCommon/ControllerInterface/ControllerInterface.h"
 #include "InputCommon/ControllerInterface/CoreDevice.h"
@@ -56,8 +58,7 @@ public:
   {
   }
   // Built with parentheses: braces would read the name as one more input.
-  FakeGamepad(std::string name, std::initializer_list<std::string> inputs)
-      : m_name(std::move(name))
+  FakeGamepad(std::string name, std::initializer_list<std::string> inputs) : m_name(std::move(name))
   {
     for (const std::string& input : inputs)
       AddInput(new FakeInput(input));
@@ -270,8 +271,8 @@ TEST(GamepadDefaults, PlayerTwoFindsTheWiiRemoteButtonsWherePlayerOneHasThem)
   const auto& odin_buttons = *player_1.GetWiimoteGroup(WiimoteEmu::WiimoteGroup::Buttons);
   EXPECT_EQ(Expression(odin_buttons, 0), "`Button A`");  // A on the right
   EXPECT_EQ(Expression(odin_buttons, 1), "`Button B` | `Axis 22+` | `Button R2`");  // B, bottom too
-  EXPECT_EQ(Expression(odin_buttons, 2), "`Button X`");  // 1 on top
-  EXPECT_EQ(Expression(odin_buttons, 3), "`Button Y`");  // 2 on the left
+  EXPECT_EQ(Expression(odin_buttons, 2), "`Button X`");                             // 1 on top
+  EXPECT_EQ(Expression(odin_buttons, 3), "`Button Y`");                             // 2 on the left
 
   const auto& xbox_buttons = *player_2.GetWiimoteGroup(WiimoteEmu::WiimoteGroup::Buttons);
   EXPECT_EQ(Expression(xbox_buttons, 0), "`Button B`");
@@ -289,4 +290,99 @@ TEST(GamepadDefaults, LeavesUnmappedTheFaceButtonsAGamepadLacks)
   const auto& buttons = *pad.GetGroup(PadGroup::Buttons);
   EXPECT_EQ(Expression(buttons, 0), "");            // A: no button on the right
   EXPECT_EQ(Expression(buttons, 1), "`Button A`");  // B at the bottom
+}
+
+// A gamepad on the table plays the Classic Controller: it has no gyroscope to swing and its
+// sticks are meant to drive a kart. Its long-held R3 still swaps the extension, now between
+// the Nunchuk and the Classic Controller, and the Nunchuk stays wired for those games.
+TEST(GamepadDefaults, AnExternalGamepadPlaysAClassicController)
+{
+  const FakeGamepad xbox{"Button A",  "Button B",  "Button X",  "Button Y", "Button L1",
+                         "Button R1", "Button L2", "Button R2", "Select",   "Start",
+                         "Button R3", "Axis 0-",   "Axis 0+",   "Axis 1-",  "Axis 1+",
+                         "Axis 12-",  "Axis 12+",  "Axis 13-",  "Axis 13+", "Axis 15-",
+                         "Axis 15+",  "Axis 16-",  "Axis 16+",  "Axis 18+", "Axis 22+"};
+  WiimoteEmu::Wiimote player_2(1);
+  player_2.LoadGamepadDefaults(g_controller_interface, xbox);
+
+  EXPECT_EQ(player_2.GetAttachments()->GetSelectionSetting().GetInputReference().GetExpression(),
+            "if(toggle(hold(`Button R3`, 1)), 1, 2)");  // long R3: Nunchuk. default: Classic
+
+  const auto& buttons = *player_2.GetClassicGroup(WiimoteEmu::ClassicGroup::Buttons);
+  EXPECT_EQ(Expression(buttons, 0), "`Button B`");   // A on the right, as the GameCube pad has it
+  EXPECT_EQ(Expression(buttons, 1), "`Button A`");   // B at the bottom
+  EXPECT_EQ(Expression(buttons, 2), "`Button Y`");   // X on top
+  EXPECT_EQ(Expression(buttons, 3), "`Button X`");   // Y on the left
+  EXPECT_EQ(Expression(buttons, 4), "`Button L1`");  // ZL
+  EXPECT_EQ(Expression(buttons, 5), "`Button R1`");  // ZR
+  EXPECT_EQ(Expression(buttons, 6), "`Select`");     // minus
+  EXPECT_EQ(Expression(buttons, 7), "`Start`");      // plus
+
+  const auto& left_stick = *player_2.GetClassicGroup(WiimoteEmu::ClassicGroup::LeftStick);
+  EXPECT_EQ(Expression(left_stick, 0), "`Axis 1-`");
+  EXPECT_EQ(Expression(left_stick, 1), "`Axis 1+`");
+  EXPECT_EQ(Expression(left_stick, 2), "`Axis 0-`");
+  EXPECT_EQ(Expression(left_stick, 3), "`Axis 0+`");
+
+  const auto& dpad = *player_2.GetClassicGroup(WiimoteEmu::ClassicGroup::DPad);
+  EXPECT_EQ(Expression(dpad, 0), "`Axis 16-`");
+  EXPECT_EQ(Expression(dpad, 1), "`Axis 16+`");
+  EXPECT_EQ(Expression(dpad, 2), "`Axis 15-`");
+  EXPECT_EQ(Expression(dpad, 3), "`Axis 15+`");
+
+  const auto& right_stick = *player_2.GetClassicGroup(WiimoteEmu::ClassicGroup::RightStick);
+  EXPECT_EQ(Expression(right_stick, 0), "`Axis 13-`");
+  EXPECT_EQ(Expression(right_stick, 1), "`Axis 13+`");
+  EXPECT_EQ(Expression(right_stick, 2), "`Axis 12-`");
+  EXPECT_EQ(Expression(right_stick, 3), "`Axis 12+`");
+
+  const auto& triggers = *player_2.GetClassicGroup(WiimoteEmu::ClassicGroup::Triggers);
+  EXPECT_EQ(Expression(triggers, 0), "`Button L2`");              // L: no axis, the button
+  EXPECT_EQ(Expression(triggers, 1), "`Axis 18+` | `Axis 22+`");  // the analog axis drives R
+  EXPECT_EQ(Expression(triggers, 2), "`Button L2`");
+  EXPECT_EQ(Expression(triggers, 3), "`Axis 18+` | `Axis 22+`");
+}
+
+// Most Android gamepads report their right stick as Z/RZ rather than RX/RY: the Classic's
+// right stick follows the same choice as the infrared pointer on those axes.
+TEST(GamepadDefaults, AGamepadReportingItsRightStickAsZAndRZDrivesItOnThoseAxes)
+{
+  const FakeGamepad pad{"Button A", "Button B", "Button X", "Button Y", "Button R3",
+                        "Axis 11-", "Axis 11+", "Axis 14-", "Axis 14+"};
+  WiimoteEmu::Wiimote player_2(1);
+  player_2.LoadGamepadDefaults(g_controller_interface, pad);
+
+  const auto& right_stick = *player_2.GetClassicGroup(WiimoteEmu::ClassicGroup::RightStick);
+  EXPECT_EQ(Expression(right_stick, 0), "`Axis 14-`");
+  EXPECT_EQ(Expression(right_stick, 1), "`Axis 14+`");
+  EXPECT_EQ(Expression(right_stick, 2), "`Axis 11-`");
+  EXPECT_EQ(Expression(right_stick, 3), "`Axis 11+`");
+}
+
+// A gamepad without the stick button cannot swap extensions: it gets the Classic Controller
+// outright, the one extension whose every control its buttons can reach.
+TEST(GamepadDefaults, AGamepadWithoutR3IsGivenTheClassicControllerToStay)
+{
+  const FakeGamepad pad{"Button A",  "Button B",  "Button X", "Button Y",
+                        "Button L1", "Button R1", "Select",   "Start"};
+  WiimoteEmu::Wiimote player_2(1);
+  player_2.LoadGamepadDefaults(g_controller_interface, pad);
+
+  EXPECT_EQ(int(player_2.GetAttachments()->GetSelectedAttachment()),
+            int(WiimoteEmu::ExtensionNumber::CLASSIC));
+}
+
+// The handheld's own gamepad keeps playing the Wii Remote held in hand: the Nunchuk as the
+// extension, and the console's motion sensors for the wrist. It plays no Classic Controller.
+TEST(GamepadDefaults, TheHandheldPadKeepsPlayingTheWiimoteInHand)
+{
+  const FakeGamepad odin(std::string(InputCommon::BUILT_IN_GAMEPAD),
+                         {"Button A", "Button B", "Button X", "Button Y", "Button R3", "Axis 22+"});
+  WiimoteEmu::Wiimote player_1(0);
+  player_1.LoadGamepadDefaults(g_controller_interface, odin);
+
+  EXPECT_EQ(player_1.GetAttachments()->GetSelectionSetting().GetInputReference().GetExpression(),
+            "if(toggle(hold(`Button R3`, 1)), 0, 1)");  // Nunchuk, or unplugged
+  const auto& classic_buttons = *player_1.GetClassicGroup(WiimoteEmu::ClassicGroup::Buttons);
+  EXPECT_EQ(Expression(classic_buttons, 0), "");
 }

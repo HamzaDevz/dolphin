@@ -142,8 +142,8 @@ static bool GameTakesNoWiimote(int port)
   return false;
 }
 
-// Gives the Wii Remote of the same number, with a Nunchuk, to the player's gamepad, or unplugs it
-// without one. Returns the source the Wii Remote takes.
+// Gives the Wii Remote of the same number to the player's gamepad, with the extension its kind of
+// pad plays with, or unplugs it without one. Returns the source the Wii Remote takes.
 static std::optional<WiimoteSource> ApplyWiimotePlayer(int port, const ciface::Core::Device* device)
 {
   if (Config::Get(Config::GetInfoForWiimoteSource(port)) == WiimoteSource::Real)

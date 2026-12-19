@@ -175,6 +175,8 @@ public:
 
   // Active extension number is exposed for TAS.
   ExtensionNumber GetActiveExtensionNumber() const;
+
+  ControllerEmu::Attachments* GetAttachments() const { return m_attachments; }
   ControllerEmu::SubscribableSettingValue<bool>& GetMotionPlusSetting();
 
   static Common::Vec3
