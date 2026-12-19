@@ -233,7 +233,7 @@ void RegisterWiiInputOverrider(int controller_index)
 
 void RegisterGBAInputOverrider(int controller_index)
 {
-  s_gba_input_enabled[controller_index].store(false);
+  s_gba_input_enabled[controller_index].store(true);
   Pad::GetGBAConfig()
       ->GetController(controller_index)
       ->SetInputOverrideFunction(GetInputOverrideFunction(s_gba_controls_map, controller_index,
