@@ -64,10 +64,10 @@ bool PortTakesGamepad(SerialInterface::SIDevices device_type, bool gc_adapter)
 
 #ifdef ANDROID
 static constexpr int PORT_COUNT = 4;
-static constexpr u16 ADAPTER_BUTTONS =
-    PAD_BUTTON_LEFT | PAD_BUTTON_RIGHT | PAD_BUTTON_DOWN | PAD_BUTTON_UP | PAD_TRIGGER_Z |
-    PAD_TRIGGER_R | PAD_TRIGGER_L | PAD_BUTTON_A | PAD_BUTTON_B | PAD_BUTTON_X | PAD_BUTTON_Y |
-    PAD_BUTTON_START;
+static constexpr u16 ADAPTER_BUTTONS = PAD_BUTTON_LEFT | PAD_BUTTON_RIGHT | PAD_BUTTON_DOWN |
+                                       PAD_BUTTON_UP | PAD_TRIGGER_Z | PAD_TRIGGER_R |
+                                       PAD_TRIGGER_L | PAD_BUTTON_A | PAD_BUTTON_B | PAD_BUTTON_X |
+                                       PAD_BUTTON_Y | PAD_BUTTON_START;
 
 static Common::EventHook s_gamepad_hotplug_hook;
 static std::mutex s_players_mutex;
@@ -340,6 +340,14 @@ static void OnDevicesChanged()
   std::lock_guard lk(s_hotplug_mutex);
   s_hotplug.DevicesChanged(InputCommon::GamepadHotplug::Clock::now());
 }
+
+#ifdef ANDROID
+bool HasGamepadPlayer(int port)
+{
+  std::lock_guard lk(s_players_mutex);
+  return !s_players.GetGamepad(port).empty();
+}
+#endif
 
 // Done from the controller polling, so only while a game runs: frees the players whose gamepad
 // went away once the devices have settled, and lets the adapter controllers join on a button press.

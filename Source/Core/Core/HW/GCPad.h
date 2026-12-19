@@ -33,6 +33,8 @@ void HandBackFirstPlayer();
 // Android: frees the players whose gamepad went away and maps the ones who joined. Called from
 // the controller polling.
 void UpdatePlayers();
+// Android: whether a physical gamepad currently holds this port as a player.
+bool HasGamepadPlayer(int port);
 // Android: maps the players' gamepads again, after loading the controller configs undid them.
 void ApplyPlayers();
 void GenerateDynamicInputTextures();
