@@ -393,6 +393,9 @@ object NativeLibrary {
     @JvmStatic
     external fun IsRunning(): Boolean
 
+    @JvmStatic
+    external fun nativeHasGamepadPlayer(port: Int): Boolean
+
     /**
      * Returns true if emulation is running and not paused.
      */

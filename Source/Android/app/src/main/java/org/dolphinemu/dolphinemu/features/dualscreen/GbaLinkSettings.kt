@@ -4,6 +4,7 @@ package org.dolphinemu.dolphinemu.features.dualscreen
 
 import org.dolphinemu.dolphinemu.features.input.model.ControllerInterface
 import org.dolphinemu.dolphinemu.features.input.model.controlleremu.EmulatedController
+import org.dolphinemu.dolphinemu.NativeLibrary
 import org.dolphinemu.dolphinemu.features.settings.model.IntSetting
 import org.dolphinemu.dolphinemu.features.settings.model.StringSetting
 import org.dolphinemu.dolphinemu.utils.ContentHandler
@@ -49,6 +50,9 @@ object GbaLinkSettings {
         } && !hasUsableBios()
 
     fun hasConfiguredPhysicalController(deviceNumber: Int): Boolean {
+        if (NativeLibrary.nativeHasGamepadPlayer(deviceNumber)) {
+            return true
+        }
         val defaultDevice = getGbaPhysicalDevice(deviceNumber) ?: return false
         return ControllerInterface.getDevice(defaultDevice) != null
     }
