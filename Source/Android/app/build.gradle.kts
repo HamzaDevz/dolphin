@@ -72,8 +72,12 @@ android {
                 signingConfigs.getByName("debug")
             }
             applicationIdSuffix = if (project.hasProperty("fsatest")) ".odin3.fsatest" else ".odin3"
+            if (project.hasProperty("fsatest")) {
+                isDebuggable = true
+            }
 
-            resValue("string", "app_name_suffixed", "Dolphin Emulator")
+            resValue("string", "app_name_suffixed",
+                if (project.hasProperty("fsatest")) "Dolphin FSA Test" else "Dolphin Emulator")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
