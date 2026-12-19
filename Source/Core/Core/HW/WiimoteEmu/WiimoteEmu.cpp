@@ -813,14 +813,14 @@ void Wiimote::LoadGamepadDefaults(const ControllerInterface& ciface,
   // "Button A"). 1 sits on top and 2 on the left, by the same place-for-place rule.
   const bool built_in = device.GetName() == InputCommon::BUILT_IN_GAMEPAD;
   m_buttons->SetControlExpression(0, any_of({built_in ? "Button A" : "Button B"}));
-  m_buttons->SetControlExpression(
-      1, built_in ? any_of({"Button B", "Axis 22+", "Button R2"})
-                  : any_of({"Button A", "Axis 18+", "Axis 22+", "Button R2"}));
+  m_buttons->SetControlExpression(1, built_in ?
+                                         any_of({"Button B", "Axis 22+", "Button R2"}) :
+                                         any_of({"Button A", "Axis 18+", "Axis 22+", "Button R2"}));
   m_buttons->SetControlExpression(2, any_of({built_in ? "Button X" : "Button Y"}));  // 1
   m_buttons->SetControlExpression(3, any_of({built_in ? "Button Y" : "Button X"}));  // 2
-  m_buttons->SetControlExpression(4, any_of({"Select"}));     // -
-  m_buttons->SetControlExpression(5, any_of({"Start"}));      // +
-  m_buttons->SetControlExpression(6, any_of({"Button L3"}));  // Home
+  m_buttons->SetControlExpression(4, any_of({"Select"}));                            // -
+  m_buttons->SetControlExpression(5, any_of({"Start"}));                             // +
+  m_buttons->SetControlExpression(6, any_of({"Button L3"}));                         // Home
 
   m_dpad->SetControlExpression(0, any_of({"Axis 16-"}));
   m_dpad->SetControlExpression(1, any_of({"Axis 16+"}));
@@ -855,12 +855,12 @@ void Wiimote::LoadGamepadDefaults(const ControllerInterface& ciface,
     static constexpr std::array<std::string_view, 6> accelerometer = {
         "Accel Up", "Accel Down", "Accel Left", "Accel Right", "Accel Forward", "Accel Backward"};
     static constexpr std::array<std::string_view, 6> gyroscope = {
-        "Gyro Pitch Up", "Gyro Pitch Down", "Gyro Roll Left",
-        "Gyro Roll Right", "Gyro Yaw Left", "Gyro Yaw Right"};
+        "Gyro Pitch Up",   "Gyro Pitch Down", "Gyro Roll Left",
+        "Gyro Roll Right", "Gyro Yaw Left",   "Gyro Yaw Right"};
     for (int i = 0; i < 6; ++i)
     {
-      m_imu_accelerometer->SetControlExpression(i,
-                                                fmt::format("`{}{}`", *motion_device, accelerometer[i]));
+      m_imu_accelerometer->SetControlExpression(
+          i, fmt::format("`{}{}`", *motion_device, accelerometer[i]));
       m_imu_gyroscope->SetControlExpression(i, fmt::format("`{}{}`", *motion_device, gyroscope[i]));
     }
     m_imu_ir->SetControlExpression(0, any_of({"Button R3"}));  // Recenter
@@ -872,20 +872,79 @@ void Wiimote::LoadGamepadDefaults(const ControllerInterface& ciface,
   if (device.FindOutput("Motor 0"))
     m_rumble->SetControlExpression(0, "`Motor 0`");
 
-  // Holding R3 for a second unplugs the Nunchuk, or plugs it back in, for the games that ask for
-  // it, as WarioWare: Smooth Moves does.
-  if (device.FindInput("Button R3"))
+  // The handheld plays the Wii Remote held in the hand: holding R3 for a second unplugs its
+  // Nunchuk, or plugs it back in, for the games that ask for it, as WarioWare: Smooth Moves does.
+  // A gamepad on the table has no wrist to swing: it plays the Classic Controller, and its
+  // long-held R3 swaps that for a Nunchuk for the games that need one.
+  if (built_in)
   {
-    m_attachments->GetSelectionSetting().GetInputReference().SetExpression(
-        fmt::format("if(toggle(hold(`Button R3`, 1)), {}, {})", int(ExtensionNumber::NONE),
-                    int(ExtensionNumber::NUNCHUK)));
+    if (device.FindInput("Button R3"))
+    {
+      m_attachments->GetSelectionSetting().GetInputReference().SetExpression(
+          fmt::format("if(toggle(hold(`Button R3`, 1)), {}, {})", int(ExtensionNumber::NONE),
+                      int(ExtensionNumber::NUNCHUK)));
+    }
+    else
+    {
+      m_attachments->SetSelectedAttachment(ExtensionNumber::NUNCHUK);
+    }
   }
   else
   {
-    m_attachments->SetSelectedAttachment(ExtensionNumber::NUNCHUK);
+    if (device.FindInput("Button R3"))
+    {
+      m_attachments->GetSelectionSetting().GetInputReference().SetExpression(
+          fmt::format("if(toggle(hold(`Button R3`, 1)), {}, {})", int(ExtensionNumber::NUNCHUK),
+                      int(ExtensionNumber::CLASSIC)));
+    }
+    else
+    {
+      m_attachments->SetSelectedAttachment(ExtensionNumber::CLASSIC);
+    }
+
+    auto* const classic_buttons = GetClassicGroup(ClassicGroup::Buttons);
+    classic_buttons->SetControlExpression(0, any_of({"Button B"}));   // A right, like the GC pad
+    classic_buttons->SetControlExpression(1, any_of({"Button A"}));   // B bottom
+    classic_buttons->SetControlExpression(2, any_of({"Button Y"}));   // X top
+    classic_buttons->SetControlExpression(3, any_of({"Button X"}));   // Y left
+    classic_buttons->SetControlExpression(4, any_of({"Button L1"}));  // ZL
+    classic_buttons->SetControlExpression(5, any_of({"Button R1"}));  // ZR
+    classic_buttons->SetControlExpression(6, any_of({"Select"}));     // minus
+    classic_buttons->SetControlExpression(7, any_of({"Start"}));      // plus
+
+    auto* const classic_triggers = GetClassicGroup(ClassicGroup::Triggers);
+    std::string l = any_of({"Axis 17+", "Axis 23+"});
+    std::string r = any_of({"Axis 18+", "Axis 22+"});
+    if (l.empty())
+      l = any_of({"Button L2"});
+    if (r.empty())
+      r = any_of({"Button R2"});
+    classic_triggers->SetControlExpression(0, l);
+    classic_triggers->SetControlExpression(1, r);
+    classic_triggers->SetControlExpression(2, l);
+    classic_triggers->SetControlExpression(3, r);
+
+    auto* const classic_left_stick = GetClassicGroup(ClassicGroup::LeftStick);
+    classic_left_stick->SetControlExpression(0, any_of({"Axis 1-"}));
+    classic_left_stick->SetControlExpression(1, any_of({"Axis 1+"}));
+    classic_left_stick->SetControlExpression(2, any_of({"Axis 0-"}));
+    classic_left_stick->SetControlExpression(3, any_of({"Axis 0+"}));
+
+    auto* const classic_right_stick = GetClassicGroup(ClassicGroup::RightStick);
+    classic_right_stick->SetControlExpression(0, any_of({fmt::format("Axis {}-", ir_y)}));
+    classic_right_stick->SetControlExpression(1, any_of({fmt::format("Axis {}+", ir_y)}));
+    classic_right_stick->SetControlExpression(2, any_of({fmt::format("Axis {}-", ir_x)}));
+    classic_right_stick->SetControlExpression(3, any_of({fmt::format("Axis {}+", ir_x)}));
+
+    auto* const classic_dpad = GetClassicGroup(ClassicGroup::DPad);
+    classic_dpad->SetControlExpression(0, any_of({"Axis 16-", "Up"}));
+    classic_dpad->SetControlExpression(1, any_of({"Axis 16+", "Down"}));
+    classic_dpad->SetControlExpression(2, any_of({"Axis 15-", "Left"}));
+    classic_dpad->SetControlExpression(3, any_of({"Axis 15+", "Right"}));
   }
+
   auto* const nunchuk_buttons = GetNunchukGroup(NunchukGroup::Buttons);
-  nunchuk_buttons->SetControlExpression(0, any_of({"Button L1"}));  // C
+  nunchuk_buttons->SetControlExpression(0, any_of({"Button L1"}));                          // C
   nunchuk_buttons->SetControlExpression(1, any_of({"Axis 17+", "Axis 23+", "Button L2"}));  // Z
   auto* const nunchuk_stick = GetNunchukGroup(NunchukGroup::Stick);
   nunchuk_stick->SetControlExpression(0, any_of({"Axis 1-"}));
@@ -936,7 +995,8 @@ void Wiimote::StepDynamics()
   if (m_imu_recenter_steps > 0 && --m_imu_recenter_steps == 0)
   {
     m_imu_cursor_state.recentered_pitch = GetPitch(m_imu_cursor_state.rotation);
-    m_imu_cursor_state.rotation *= Common::Quaternion::RotateZ(-GetYaw(m_imu_cursor_state.rotation));
+    m_imu_cursor_state.rotation *=
+        Common::Quaternion::RotateZ(-GetYaw(m_imu_cursor_state.rotation));
   }
 }
 
