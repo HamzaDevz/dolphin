@@ -100,7 +100,14 @@ static std::shared_ptr<Config::Layer> GetLayer(jint layer, const Config::Locatio
 template <typename T>
 static T Get(jint layer, const Config::Location& location, T default_value)
 {
-  return GetLayer(layer, location)->Get<T>(location).value_or(default_value);
+  const auto layer_ptr = GetLayer(layer, location);
+  if (!layer_ptr)
+  {
+    // Config layers are installed when settings finish loading; reads can happen earlier
+    // during activity init/resume (e.g. ExternalDisplayManager.refresh from onResume).
+    return default_value;
+  }
+  return layer_ptr->Get<T>(location).value_or(default_value);
 }
 
 template <typename T>

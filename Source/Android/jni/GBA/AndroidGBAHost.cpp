@@ -21,6 +21,13 @@ namespace
 constexpr const char* DOLPHIN_TAG = "DolphinEmuNative";
 
 std::atomic<int> s_visible_device{-1};
+std::atomic<int> s_visible_mask{0};
+
+bool WantsDevice(int device_number)
+{
+  return s_visible_device.load(std::memory_order_relaxed) == device_number ||
+         (s_visible_mask.load(std::memory_order_relaxed) & (1 << device_number)) != 0;
+}
 
 void ClearPendingException(JNIEnv* env, const char* callback)
 {
@@ -92,7 +99,7 @@ public:
       return;
 
     const HW::GBA::CoreInfo info = core->GetCoreInfo();
-    if (s_visible_device.load(std::memory_order_relaxed) != static_cast<int>(info.device_number))
+    if (!WantsDevice(static_cast<int>(info.device_number)))
       return;
 
     const size_t pixel_count = static_cast<size_t>(info.width) * static_cast<size_t>(info.height);
@@ -149,5 +156,12 @@ Java_org_dolphinemu_dolphinemu_features_dualscreen_GbaHostBridge_setVisibleDevic
     JNIEnv*, jclass, jint device_number)
 {
   s_visible_device.store(static_cast<int>(device_number), std::memory_order_relaxed);
+}
+
+JNIEXPORT void JNICALL
+Java_org_dolphinemu_dolphinemu_features_dualscreen_GbaHostBridge_setVisibleDevices(JNIEnv*, jclass,
+                                                                                   jint mask)
+{
+  s_visible_mask.store(static_cast<int>(mask), std::memory_order_relaxed);
 }
 }
