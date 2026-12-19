@@ -35,9 +35,10 @@ object GbaHostBridge {
 
     private val listeners = CopyOnWriteArraySet<Listener>()
     private val frameLock = Any()
-    private var pendingFrame: Frame? = null
-    private var frameDispatchPosted = false
+    private val pendingFrames = arrayOfNulls<Frame>(DEVICE_COUNT)
+    private val frameDispatchPosted = BooleanArray(DEVICE_COUNT)
     private var frameConsumerCount = 0
+    private var desiredDevices: Set<Int> = emptySet()
 
     @Volatile
     var visibleDeviceNumber: Int = NO_DEVICE
@@ -46,14 +47,37 @@ object GbaHostBridge {
     @JvmStatic
     external fun setVisibleDevice(deviceNumber: Int)
 
+    @JvmStatic
+    external fun setVisibleDevices(mask: Int)
+
     fun addListener(listener: Listener) {
         listeners.add(listener)
-        listener.onGbaVisibleDeviceChanged(visibleDeviceNumber, getVisibleInfo())
+        // Deferred: listeners that read native settings must not run while settings are still
+        // loading (crash observed via ExternalDisplayManager.start during activity init).
+        mainHandler.post {
+            if (listeners.contains(listener)) {
+                listener.onGbaVisibleDeviceChanged(visibleDeviceNumber, getVisibleInfo())
+            }
+        }
     }
 
     fun removeListener(listener: Listener) {
         listeners.remove(listener)
     }
+
+    fun setDesiredDevices(devices: Set<Int>) {
+        desiredDevices = devices
+        var mask = 0
+        for (device in devices) {
+            if (device in 0 until DEVICE_COUNT) {
+                mask = mask or (1 shl device)
+            }
+        }
+        setVisibleDevices(mask)
+    }
+
+    private fun wantsDevice(deviceNumber: Int): Boolean =
+        deviceNumber == visibleDeviceNumber || deviceNumber in desiredDevices
 
     fun registerFrameConsumer() {
         frameConsumerCount++
@@ -67,6 +91,9 @@ object GbaHostBridge {
 
     fun hasActiveCore(): Boolean =
         infos.any { it?.isGba == true || it?.hasRom == true }
+
+    @JvmStatic
+    fun infoFor(deviceNumber: Int): CoreInfo? = infos.getOrNull(deviceNumber)
 
     private fun getVisibleInfo(): CoreInfo? =
         if (visibleDeviceNumber in infos.indices) infos[visibleDeviceNumber] else null
@@ -122,27 +149,27 @@ object GbaHostBridge {
     @Keep
     @JvmStatic
     fun onFrame(deviceNumber: Int, width: Int, height: Int, pixels: IntArray) {
-        if (deviceNumber != visibleDeviceNumber) {
+        if (!wantsDevice(deviceNumber)) {
             return
         }
 
         synchronized(frameLock) {
-            pendingFrame = Frame(deviceNumber, width, height, pixels)
-            if (frameDispatchPosted) {
+            pendingFrames[deviceNumber] = Frame(deviceNumber, width, height, pixels)
+            if (frameDispatchPosted[deviceNumber]) {
                 return
             }
-            frameDispatchPosted = true
+            frameDispatchPosted[deviceNumber] = true
         }
-        mainHandler.post(::dispatchPendingFrame)
+        mainHandler.post { dispatchPendingFrame(deviceNumber) }
     }
 
-    private fun dispatchPendingFrame() {
+    private fun dispatchPendingFrame(deviceNumber: Int) {
         val frame = synchronized(frameLock) {
-            frameDispatchPosted = false
-            pendingFrame.also { pendingFrame = null }
+            frameDispatchPosted[deviceNumber] = false
+            pendingFrames[deviceNumber].also { pendingFrames[deviceNumber] = null }
         } ?: return
 
-        if (frame.deviceNumber == visibleDeviceNumber) {
+        if (wantsDevice(deviceNumber)) {
             for (listener in listeners) {
                 listener.onGbaFrame(
                     frame.deviceNumber,

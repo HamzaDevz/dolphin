@@ -45,7 +45,10 @@ class GbaScreenView @JvmOverloads constructor(
     }
 
     private var bitmap: Bitmap? = null
-    private var visibleDevice = GbaHostBridge.NO_DEVICE
+    private var bridgeVisibleDevice = GbaHostBridge.NO_DEVICE
+    private var forcedDevice = GbaHostBridge.NO_DEVICE
+    private val visibleDevice: Int
+        get() = if (forcedDevice >= 0) forcedDevice else bridgeVisibleDevice
     private var visibleInfo: GbaHostBridge.CoreInfo? = null
     private var title = ""
     private var titleVisible = true
@@ -160,10 +163,20 @@ class GbaScreenView @JvmOverloads constructor(
     }
 
     override fun onGbaVisibleDeviceChanged(deviceNumber: Int, info: GbaHostBridge.CoreInfo?) {
+        if (forcedDevice >= 0) {
+            if (deviceNumber == forcedDevice) {
+                visibleInfo = info
+                title = displayTitle(info)
+                resetTitleVisibility()
+                invalidate()
+            }
+            return
+        }
+
         clearGbaInput()
         GbaInputFocusManager.clearFocus(visibleDevice)
         unregisterVisibleGba()
-        visibleDevice = deviceNumber
+        bridgeVisibleDevice = deviceNumber
         visibleInfo = info
         title = displayTitle(info)
         resetTitleVisibility()
@@ -171,6 +184,7 @@ class GbaScreenView @JvmOverloads constructor(
         if (deviceNumber in 0..3) {
             InputOverrider.registerGba(deviceNumber)
             GbaInputFocusManager.onGbaInputRegistered(deviceNumber)
+            InputOverrider.setGbaInputEnabled(deviceNumber, true)
             if (inputFocusRequested) {
                 requestGbaInputFocus()
             }
@@ -185,6 +199,29 @@ class GbaScreenView @JvmOverloads constructor(
         } else {
             GbaInputFocusManager.clearFocus(visibleDevice)
         }
+    }
+
+    fun setDisplayedDevice(deviceNumber: Int) {
+        if (forcedDevice == deviceNumber) {
+            return
+        }
+
+        clearGbaInput()
+        GbaInputFocusManager.clearFocus(visibleDevice)
+        unregisterVisibleGba()
+        forcedDevice = deviceNumber
+        bitmap = null
+        visibleInfo = GbaHostBridge.infoFor(deviceNumber)
+        title = displayTitle(visibleInfo)
+        if (deviceNumber in 0..3) {
+            InputOverrider.registerGba(deviceNumber)
+            GbaInputFocusManager.onGbaInputRegistered(deviceNumber)
+            InputOverrider.setGbaInputEnabled(deviceNumber, true)
+            if (inputFocusRequested) {
+                requestGbaInputFocus()
+            }
+        }
+        invalidate()
     }
 
     fun requestInputFocus() = requestGbaInputFocus()
@@ -492,7 +529,9 @@ class GbaScreenView @JvmOverloads constructor(
     }
 
     private fun updateFrameConsumerState() {
-        setFrameConsumerEnabled(isAttachedToWindow && isVisible)
+        // isShown, not isVisible: a view inside the gone grid must not register as a consumer,
+        // or its very first bridge callback reaches settings that are not loaded yet.
+        setFrameConsumerEnabled(isAttachedToWindow && isShown)
     }
 
     private fun setFrameConsumerEnabled(enabled: Boolean) {

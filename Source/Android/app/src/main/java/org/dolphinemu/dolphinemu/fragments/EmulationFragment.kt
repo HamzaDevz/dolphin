@@ -23,7 +23,9 @@ import kotlinx.coroutines.launch
 import org.dolphinemu.dolphinemu.NativeLibrary
 import org.dolphinemu.dolphinemu.activities.EmulationActivity
 import org.dolphinemu.dolphinemu.databinding.FragmentEmulationBinding
+import org.dolphinemu.dolphinemu.features.dualscreen.GbaHostBridge
 import org.dolphinemu.dolphinemu.features.dualscreen.GbaInputFocusManager
+import org.dolphinemu.dolphinemu.features.input.model.InputOverrider
 import org.dolphinemu.dolphinemu.features.netplay.NetplayManager
 import org.dolphinemu.dolphinemu.features.settings.model.BooleanSetting
 import org.dolphinemu.dolphinemu.features.settings.model.Settings
@@ -106,6 +108,8 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
                 )
             }
         }
+
+        view.post { applyGbaScreenMode() }
     }
 
     override fun onDestroyView() {
@@ -160,17 +164,63 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
     fun resetInputOverlay() = inputOverlay?.resetButtonPlacement()
 
     val isInternalGbaScreenVisible: Boolean
-        get() = _binding != null && binding.surfaceGbaScreen.isVisible
+        get() = _binding != null &&
+                (binding.surfaceGbaScreen.isVisible || binding.layoutGbaGrid.isVisible)
 
     fun toggleInternalGbaScreen(): Boolean {
-        val showGbaScreen = !isInternalGbaScreenVisible
-        setInternalGbaScreenVisible(showGbaScreen)
-        return showGbaScreen
+        gbaScreenMode = when (gbaScreenMode) {
+            GbaScreenMode.None -> GbaScreenMode.Grid
+            GbaScreenMode.Grid -> GbaScreenMode.Single
+            GbaScreenMode.Single -> GbaScreenMode.None
+        }
+        applyGbaScreenMode()
+        return gbaScreenMode != GbaScreenMode.None
     }
 
     fun setInternalGbaScreenVisible(visible: Boolean) {
-        binding.surfaceGbaScreen.isVisible = visible
-        binding.surfaceGbaScreen.setInputFocusEnabled(visible)
+        gbaScreenMode = if (visible) GbaScreenMode.Single else GbaScreenMode.None
+        applyGbaScreenMode()
+    }
+
+    private var gbaScreenMode = GbaScreenMode.Grid
+
+    private fun applyGbaScreenMode() {
+        val binding = _binding ?: return
+        val gridActive = gbaScreenMode == GbaScreenMode.Grid
+
+        binding.layoutGbaGrid.isVisible = gridActive
+        binding.surfaceGbaScreen.isVisible = gbaScreenMode == GbaScreenMode.Single
+        binding.surfaceGbaScreen.setInputFocusEnabled(gbaScreenMode == GbaScreenMode.Single)
+
+        if (gridActive) {
+            val gridViews = listOf(
+                binding.gbaGridView0,
+                binding.gbaGridView1,
+                binding.gbaGridView2,
+                binding.gbaGridView3
+            )
+            gridViews.forEachIndexed { index, view ->
+                view.setDisplayedDevice(index)
+                // Grid mode has no single-screen focus: the linked pads must stay live right
+                // away. registerGba (inside setDisplayedDevice) mutes the GBA pad until its
+                // screen is enabled; force-enable each device explicitly.
+                InputOverrider.setGbaInputEnabled(index, true)
+            }
+        }
+        val gridParams = binding.layoutGbaGrid.layoutParams
+        gridParams.width =
+            (resources.displayMetrics.widthPixels * (1f - GRID_WIDTH_FRACTION)).toInt()
+        binding.layoutGbaGrid.layoutParams = gridParams
+
+        val surfaceParams = binding.surfaceEmulation.layoutParams
+        surfaceParams.width = if (gridActive) {
+            (resources.displayMetrics.widthPixels * GRID_WIDTH_FRACTION).toInt()
+        } else {
+            android.widget.FrameLayout.LayoutParams.MATCH_PARENT
+        }
+        binding.surfaceEmulation.layoutParams = surfaceParams
+
+        GbaHostBridge.setDesiredDevices(if (gridActive) (0..3).toSet() else emptySet())
     }
 
     override fun surfaceCreated(holder: SurfaceHolder) {
@@ -342,6 +392,9 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
         private const val KEY_RIIVOLUTION = "riivolution"
         private const val KEY_SYSTEM_MENU = "systemMenu"
 
+        // Portion of the screen width kept for the GameCube view when the 2x2 grid shows.
+        private const val GRID_WIDTH_FRACTION = 0.42f
+
         fun newInstance(
             gamePaths: Array<String>?, riivolution: Boolean, systemMenu: Boolean
         ): EmulationFragment {
@@ -366,4 +419,10 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
             }
         }
     }
+}
+
+private enum class GbaScreenMode {
+    None,
+    Grid,
+    Single
 }
