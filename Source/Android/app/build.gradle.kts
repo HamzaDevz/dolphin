@@ -105,6 +105,8 @@ android {
     namespace = "org.dolphinemu.dolphinemu"
 
     defaultConfig {
+        manifestPlaceholders["emulation_activity_exported"] =
+            if (project.hasProperty("fsatest")) "true" else "false"
         ndk {
             // We only officially support arm64-v8a and x86_64.
             // If you want to try building other ABIs anyway, you need -DENABLE_GENERIC=ON.

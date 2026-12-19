@@ -94,7 +94,7 @@
 
         <activity
             android:name=".activities.EmulationActivity"
-            android:exported="false"
+            android:exported="${emulation_activity_exported}"
             android:theme="@style/Theme.Dolphin.Main"
             android:preferMinimalPostProcessing="true"/>
 
