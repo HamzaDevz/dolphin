@@ -233,6 +233,9 @@ void RegisterWiiInputOverrider(int controller_index)
 
 void RegisterGBAInputOverrider(int controller_index)
 {
+  // The Android views can ask before the GBA pads are created (boot) or after they are gone.
+  if (controller_index >= Pad::GetGBAConfig()->GetControllerCount())
+    return;
   s_gba_input_enabled[controller_index].store(true);
   Pad::GetGBAConfig()
       ->GetController(controller_index)
@@ -269,6 +272,8 @@ void UnregisterWiiInputOverrider(int controller_index)
 
 void UnregisterGBAInputOverrider(int controller_index)
 {
+  if (controller_index >= Pad::GetGBAConfig()->GetControllerCount())
+    return;
   Pad::GetGBAConfig()->GetController(controller_index)->ClearInputOverrideFunction();
   s_gba_input_enabled[controller_index].store(false);
 
