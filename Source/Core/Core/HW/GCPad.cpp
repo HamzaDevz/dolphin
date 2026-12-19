@@ -344,6 +344,8 @@ static void OnDevicesChanged()
 #ifdef ANDROID
 bool HasGamepadPlayer(int port)
 {
+  if (port < 0 || port > 3)
+    return false;
   std::lock_guard lk(s_players_mutex);
   return !s_players.GetGamepad(port).empty();
 }

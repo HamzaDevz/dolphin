@@ -113,6 +113,7 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
     }
 
     override fun onDestroyView() {
+        gridHandler.removeCallbacks(gridTicker)
         GbaInputFocusManager.clearFocus()
         super.onDestroyView()
         _binding = null
@@ -184,43 +185,131 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
 
     private var gbaScreenMode = GbaScreenMode.Grid
 
+    private val gridHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val gridTicker = object : Runnable {
+        override fun run() {
+            arrangeGbaGrid()
+            gridHandler.postDelayed(this, GRID_REFRESH_MS)
+        }
+    }
+    private var gridLayoutKey = ""
+
     private fun applyGbaScreenMode() {
         val binding = _binding ?: return
         val gridActive = gbaScreenMode == GbaScreenMode.Grid
 
-        binding.layoutGbaGrid.isVisible = gridActive
         binding.surfaceGbaScreen.isVisible = gbaScreenMode == GbaScreenMode.Single
         binding.surfaceGbaScreen.setInputFocusEnabled(gbaScreenMode == GbaScreenMode.Single)
 
+        gridHandler.removeCallbacks(gridTicker)
+        gridLayoutKey = ""
         if (gridActive) {
-            val gridViews = listOf(
-                binding.gbaGridView0,
-                binding.gbaGridView1,
-                binding.gbaGridView2,
-                binding.gbaGridView3
+            gridHandler.post(gridTicker)
+        } else {
+            binding.layoutGbaGrid.isVisible = false
+            setGameSurfaceSize(
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT
             )
-            gridViews.forEachIndexed { index, view ->
-                view.setDisplayedDevice(index)
-                // Grid mode has no single-screen focus: the linked pads must stay live right
-                // away. registerGba (inside setDisplayedDevice) mutes the GBA pad until its
-                // screen is enabled; force-enable each device explicitly.
-                InputOverrider.setGbaInputEnabled(index, true)
+            GbaHostBridge.setDesiredDevices(emptySet())
+        }
+    }
+
+    private fun setGameSurfaceSize(width: Int, height: Int) {
+        val params = binding.surfaceEmulation.layoutParams
+        if (params.width == width && params.height == height)
+            return
+        params.width = width
+        params.height = height
+        binding.surfaceEmulation.layoutParams = params
+    }
+
+    // The game keeps the largest 4:3 area the screen allows; the Game Boy screens of the players
+    // whose gamepad has joined stack beside it (below it in portrait). Nobody joined, no screen.
+    private fun arrangeGbaGrid() {
+        val binding = _binding ?: return
+        if (gbaScreenMode != GbaScreenMode.Grid || !NativeLibrary.IsRunning())
+            return
+        val gridViews = listOf(
+            binding.gbaGridView0,
+            binding.gbaGridView1,
+            binding.gbaGridView2,
+            binding.gbaGridView3
+        )
+        // The GBA pads only exist once the game runs, so the screens bind to them here.
+        gridViews.forEachIndexed { index, view ->
+            view.setDisplayedDevice(index)
+            InputOverrider.setGbaInputEnabled(index, true)
+        }
+
+        val active = (0..3).filter {
+            GbaHostBridge.infoFor(it) != null && NativeLibrary.nativeHasGamepadPlayer(it)
+        }
+        val width = binding.root.width
+        val height = binding.root.height
+        if (width <= 0 || height <= 0)
+            return
+        val key = "$active ${width}x$height"
+        if (key == gridLayoutKey)
+            return
+        gridLayoutKey = key
+
+        GbaHostBridge.setDesiredDevices(active.toSet())
+        val match = android.widget.FrameLayout.LayoutParams.MATCH_PARENT
+        if (active.isEmpty()) {
+            binding.layoutGbaGrid.isVisible = false
+            setGameSurfaceSize(match, match)
+            return
+        }
+
+        val landscape = width >= height
+        val count = active.size
+        val bandSize: Int
+        val screenWidth: Int
+        if (landscape) {
+            bandSize = maxOf(width - height * 4 / 3, width / 4)
+            screenWidth = minOf(bandSize, height / count * 3 / 2)
+        } else {
+            bandSize = maxOf(height - width * 3 / 4, height / 4)
+            screenWidth = minOf(width / count, bandSize * 3 / 2)
+        }
+        val screenHeight = screenWidth * 2 / 3
+        val orientation = if (landscape) android.widget.LinearLayout.VERTICAL
+                          else android.widget.LinearLayout.HORIZONTAL
+
+        val container = binding.layoutGbaGrid
+        container.orientation = orientation
+        container.gravity = android.view.Gravity.CENTER
+        val gridParams = container.layoutParams
+        gridParams.width = if (landscape) bandSize else match
+        gridParams.height = if (landscape) match else bandSize
+        (gridParams as? android.widget.FrameLayout.LayoutParams)?.gravity =
+            if (landscape) android.view.Gravity.END else android.view.Gravity.BOTTOM
+        container.layoutParams = gridParams
+        // The 2x2 layout nests the screens two by two; laying both groups out like the outer
+        // band lines the four screens up without moving them to another parent.
+        for (i in 0 until container.childCount) {
+            val group = container.getChildAt(i) as? android.widget.LinearLayout ?: continue
+            group.orientation = orientation
+            group.gravity = android.view.Gravity.CENTER
+            group.layoutParams = android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
+                android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+            group.isVisible = (0 until group.childCount).any {
+                gridViews.indexOf(group.getChildAt(it)) in active
             }
         }
-        val gridParams = binding.layoutGbaGrid.layoutParams
-        gridParams.width =
-            (resources.displayMetrics.widthPixels * (1f - GRID_WIDTH_FRACTION)).toInt()
-        binding.layoutGbaGrid.layoutParams = gridParams
-
-        val surfaceParams = binding.surfaceEmulation.layoutParams
-        surfaceParams.width = if (gridActive) {
-            (resources.displayMetrics.widthPixels * GRID_WIDTH_FRACTION).toInt()
-        } else {
-            android.widget.FrameLayout.LayoutParams.MATCH_PARENT
+        gridViews.forEachIndexed { index, view ->
+            view.isVisible = index in active
+            view.layoutParams = android.widget.LinearLayout.LayoutParams(screenWidth, screenHeight)
         }
-        binding.surfaceEmulation.layoutParams = surfaceParams
+        container.isVisible = true
 
-        GbaHostBridge.setDesiredDevices(if (gridActive) (0..3).toSet() else emptySet())
+        if (landscape)
+            setGameSurfaceSize(width - bandSize, match)
+        else
+            setGameSurfaceSize(match, height - bandSize)
     }
 
     override fun surfaceCreated(holder: SurfaceHolder) {
@@ -392,8 +481,8 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
         private const val KEY_RIIVOLUTION = "riivolution"
         private const val KEY_SYSTEM_MENU = "systemMenu"
 
-        // Portion of the screen width kept for the GameCube view when the 2x2 grid shows.
-        private const val GRID_WIDTH_FRACTION = 0.42f
+        // How often the Game Boy screens follow the gamepads joining or leaving the game.
+        private const val GRID_REFRESH_MS = 1000L
 
         fun newInstance(
             gamePaths: Array<String>?, riivolution: Boolean, systemMenu: Boolean

@@ -18,6 +18,7 @@ import android.view.View
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.scale
 import androidx.core.view.isVisible
+import org.dolphinemu.dolphinemu.NativeLibrary
 import org.dolphinemu.dolphinemu.R
 import org.dolphinemu.dolphinemu.features.input.model.InputOverrider
 import org.dolphinemu.dolphinemu.features.input.model.InputOverrider.ControlId
@@ -502,6 +503,10 @@ class GbaScreenView @JvmOverloads constructor(
 
     private fun shouldDrawTouchButtons(): Boolean {
         if (visibleDevice !in 0..3) {
+            return false
+        }
+        // A gamepad already plays this Game Boy: its touch buttons would only cover the screen.
+        if (NativeLibrary.nativeHasGamepadPlayer(visibleDevice)) {
             return false
         }
 
