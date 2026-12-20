@@ -201,6 +201,14 @@ static std::optional<WiimoteSource> ApplyPlayer(int port)
       Config::Get(Config::GetInfoForSIDevice(port)) == SerialInterface::SIDEVICE_GC_GBA_EMULATED;
 
   auto* pad = static_cast<GCPad*>(s_config.GetController(port));
+  // A GBA pad holds a gamepad only in a game that plugs an emulated GBA in its port, so no
+  // GBA screen or input focus left over from such a game claims the player of another one.
+  if (!gba_port && IsGBAInitialized())
+  {
+    auto* gba_pad = static_cast<GBAPad*>(GetGBAConfig()->GetController(port));
+    gba_pad->SetDefaultDevice(ciface::Core::DeviceQualifier{});
+    gba_pad->UpdateReferences(g_controller_interface);
+  }
   if (gba_port)
   {
     // The player of a GBA port plays through the emulated GBA plugged in their port; the

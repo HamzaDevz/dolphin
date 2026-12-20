@@ -49,6 +49,15 @@ object GbaInputFocusManager {
         focusedDevice = GbaHostBridge.NO_DEVICE
     }
 
+    // Every GameCube pad plays again and no GBA screen holds the input focus.
+    fun reset() {
+        focusedDevice = GbaHostBridge.NO_DEVICE
+        blockedGameCubePorts = IntArray(0)
+        for (controllerIndex in GBA_DEVICE_RANGE) {
+            InputOverrider.setGameCubeInputEnabled(controllerIndex, true)
+        }
+    }
+
     private fun setGameCubeInputEnabled(controllerIndices: IntArray, enabled: Boolean) {
         for (controllerIndex in controllerIndices) {
             InputOverrider.registerGameCube(controllerIndex)

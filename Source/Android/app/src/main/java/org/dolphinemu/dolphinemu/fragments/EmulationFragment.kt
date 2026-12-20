@@ -25,6 +25,7 @@ import org.dolphinemu.dolphinemu.activities.EmulationActivity
 import org.dolphinemu.dolphinemu.databinding.FragmentEmulationBinding
 import org.dolphinemu.dolphinemu.features.dualscreen.GbaHostBridge
 import org.dolphinemu.dolphinemu.features.dualscreen.GbaInputFocusManager
+import org.dolphinemu.dolphinemu.features.dualscreen.GbaLinkSettings
 import org.dolphinemu.dolphinemu.features.input.model.InputOverrider
 import org.dolphinemu.dolphinemu.features.netplay.NetplayManager
 import org.dolphinemu.dolphinemu.features.settings.model.BooleanSetting
@@ -114,7 +115,7 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
 
     override fun onDestroyView() {
         gridHandler.removeCallbacks(gridTicker)
-        GbaInputFocusManager.clearFocus()
+        GbaInputFocusManager.reset()
         super.onDestroyView()
         _binding = null
     }
@@ -230,6 +231,18 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
         val binding = _binding ?: return
         if (gbaScreenMode != GbaScreenMode.Grid || !NativeLibrary.IsRunning())
             return
+        // Only a GameCube game that plugs an emulated GBA in a port shows Game Boy screens.
+        if (NativeLibrary.IsEmulatingWii() || !GbaLinkSettings.hasAnyEmulatedGbaPortConfigured()) {
+            GbaInputFocusManager.reset()
+            if (gridLayoutKey != NO_GBA_LAYOUT) {
+                gridLayoutKey = NO_GBA_LAYOUT
+                GbaHostBridge.setDesiredDevices(emptySet())
+                binding.layoutGbaGrid.isVisible = false
+                val match = android.widget.FrameLayout.LayoutParams.MATCH_PARENT
+                setGameSurfaceSize(match, match)
+            }
+            return
+        }
         val gridViews = listOf(
             binding.gbaGridView0,
             binding.gbaGridView1,
@@ -483,6 +496,7 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
 
         // How often the Game Boy screens follow the gamepads joining or leaving the game.
         private const val GRID_REFRESH_MS = 1000L
+        private const val NO_GBA_LAYOUT = "no GBA"
 
         fun newInstance(
             gamePaths: Array<String>?, riivolution: Boolean, systemMenu: Boolean
