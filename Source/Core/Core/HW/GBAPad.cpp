@@ -4,6 +4,7 @@
 #include "Core/HW/GBAPad.h"
 
 #include "Core/HW/GBAPadEmu.h"
+#include "Core/HW/GCPad.h"
 #include "InputCommon/ControllerEmu/ControlGroup/ControlGroup.h"
 #include "InputCommon/GCPadStatus.h"
 #include "InputCommon/InputConfig.h"
@@ -49,6 +50,11 @@ bool IsGBAInitialized()
 
 GCPadStatus GetGBAStatus(int pad_num)
 {
+#ifdef ANDROID
+  // With no GameCube pad polling (all ports emulated GBA), the GBAPad poll is the only one
+  // left to consume queued player joins.
+  UpdatePlayers();
+#endif
   return static_cast<GBAPad*>(s_config.GetController(pad_num))->GetInput();
 }
 

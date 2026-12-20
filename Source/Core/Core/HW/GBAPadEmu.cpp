@@ -8,7 +8,10 @@
 #include "Core/HW/GBAPad.h"
 
 #include "InputCommon/ControllerEmu/ControlGroup/Buttons.h"
+#include "InputCommon/ControllerInterface/ControllerInterface.h"
+#include "InputCommon/ControllerInterface/CoreDevice.h"
 #include "InputCommon/GCPadStatus.h"
+#include "InputCommon/GamepadAutoAssign.h"
 
 GBAPad::GBAPad(const unsigned int index) : m_reset_pending(false), m_index(index)
 {
@@ -118,4 +121,34 @@ void GBAPad::LoadDefaults(const ControllerInterface& ciface)
   m_dpad->SetControlExpression(2, "`F`");  // Left
   m_dpad->SetControlExpression(3, "`H`");  // Right
 #endif
+}
+
+void GBAPad::LoadGamepadDefaults(const ControllerInterface& ciface,
+                                 const ciface::Core::Device& device)
+{
+  const auto any_of = [&device](std::initializer_list<std::string_view> names) {
+    return InputCommon::AnyInputOf(device, names);
+  };
+
+  const auto lock = GetStateLock();
+  EmulatedController::LoadDefaults(ciface);
+  ciface::Core::DeviceQualifier qualifier;
+  qualifier.FromDevice(&device);
+  SetDefaultDevice(qualifier);
+
+  // The GBA's A on the right and B at the bottom, on the same physical buttons as every other
+  // player's A and B. The handheld's own gamepad reports the Nintendo layout, the others Xbox.
+  const bool built_in = device.GetName() == InputCommon::BUILT_IN_GAMEPAD;
+  m_buttons->SetControlExpression(0, any_of({built_in ? "Button B" : "Button A"}));  // B
+  m_buttons->SetControlExpression(1, any_of({built_in ? "Button A" : "Button B"}));  // A
+  m_buttons->SetControlExpression(2, any_of({"Button L1"}));
+  m_buttons->SetControlExpression(3, any_of({"Button R1"}));
+  m_buttons->SetControlExpression(4, any_of({"Select"}));
+  m_buttons->SetControlExpression(5, any_of({"Start"}));
+
+  // D-Pad: a hat on most gamepads, keys on the others, and the left stick too, so Link walks.
+  m_dpad->SetControlExpression(0, any_of({"Axis 16-", "Up", "Axis 1-"}));
+  m_dpad->SetControlExpression(1, any_of({"Axis 16+", "Down", "Axis 1+"}));
+  m_dpad->SetControlExpression(2, any_of({"Axis 15-", "Left", "Axis 0-"}));
+  m_dpad->SetControlExpression(3, any_of({"Axis 15+", "Right", "Axis 0+"}));
 }

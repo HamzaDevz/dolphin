@@ -14,6 +14,11 @@ namespace ControllerEmu
 class Buttons;
 }  // namespace ControllerEmu
 
+namespace ciface::Core
+{
+class Device;
+}
+
 enum class GBAPadGroup
 {
   DPad,
@@ -49,6 +54,8 @@ public:
   ControllerEmu::ControlGroup* GetGroup(GBAPadGroup group) const;
 
   void LoadDefaults(const ControllerInterface& ciface) override;
+  // Maps the port to a gamepad the way the standard gamepad profile does.
+  void LoadGamepadDefaults(const ControllerInterface& ciface, const ciface::Core::Device& device);
 
   static constexpr const char* BUTTONS_GROUP = _trans("Buttons");
   static constexpr const char* DPAD_GROUP = _trans("D-Pad");

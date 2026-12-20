@@ -2,14 +2,17 @@
 
 package org.dolphinemu.dolphinemu.fragments
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Rect
 import android.os.Bundle
 import android.os.Environment
 import android.view.LayoutInflater
+import android.view.MotionEvent
 import android.view.SurfaceHolder
 import android.view.View
 import android.view.ViewGroup
+import androidx.core.view.isVisible
 import android.widget.Toast
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
@@ -20,6 +23,9 @@ import kotlinx.coroutines.launch
 import org.dolphinemu.dolphinemu.NativeLibrary
 import org.dolphinemu.dolphinemu.activities.EmulationActivity
 import org.dolphinemu.dolphinemu.databinding.FragmentEmulationBinding
+import org.dolphinemu.dolphinemu.features.dualscreen.GbaHostBridge
+import org.dolphinemu.dolphinemu.features.dualscreen.GbaInputFocusManager
+import org.dolphinemu.dolphinemu.features.input.model.InputOverrider
 import org.dolphinemu.dolphinemu.features.netplay.NetplayManager
 import org.dolphinemu.dolphinemu.features.settings.model.BooleanSetting
 import org.dolphinemu.dolphinemu.features.settings.model.Settings
@@ -71,10 +77,17 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
         return binding.root
     }
 
+    @SuppressLint("ClickableViewAccessibility")
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         // The new Surface created here will get passed to the native code via onSurfaceChanged.
         val surfaceView = binding.surfaceEmulation
         surfaceView.holder.addCallback(this)
+        surfaceView.setOnTouchListener { _, event ->
+            if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                GbaInputFocusManager.clearFocus()
+            }
+            false
+        }
 
         inputOverlay = binding.surfaceInputOverlay
 
@@ -95,9 +108,13 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
                 )
             }
         }
+
+        view.post { applyGbaScreenMode() }
     }
 
     override fun onDestroyView() {
+        gridHandler.removeCallbacks(gridTicker)
+        GbaInputFocusManager.clearFocus()
         super.onDestroyView()
         _binding = null
     }
@@ -146,6 +163,154 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
     fun refreshOverlayPointer() = inputOverlay?.refreshOverlayPointer()
 
     fun resetInputOverlay() = inputOverlay?.resetButtonPlacement()
+
+    val isInternalGbaScreenVisible: Boolean
+        get() = _binding != null &&
+                (binding.surfaceGbaScreen.isVisible || binding.layoutGbaGrid.isVisible)
+
+    fun toggleInternalGbaScreen(): Boolean {
+        gbaScreenMode = when (gbaScreenMode) {
+            GbaScreenMode.None -> GbaScreenMode.Grid
+            GbaScreenMode.Grid -> GbaScreenMode.Single
+            GbaScreenMode.Single -> GbaScreenMode.None
+        }
+        applyGbaScreenMode()
+        return gbaScreenMode != GbaScreenMode.None
+    }
+
+    fun setInternalGbaScreenVisible(visible: Boolean) {
+        gbaScreenMode = if (visible) GbaScreenMode.Single else GbaScreenMode.None
+        applyGbaScreenMode()
+    }
+
+    private var gbaScreenMode = GbaScreenMode.Grid
+
+    private val gridHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val gridTicker = object : Runnable {
+        override fun run() {
+            arrangeGbaGrid()
+            gridHandler.postDelayed(this, GRID_REFRESH_MS)
+        }
+    }
+    private var gridLayoutKey = ""
+
+    private fun applyGbaScreenMode() {
+        val binding = _binding ?: return
+        val gridActive = gbaScreenMode == GbaScreenMode.Grid
+
+        binding.surfaceGbaScreen.isVisible = gbaScreenMode == GbaScreenMode.Single
+        binding.surfaceGbaScreen.setInputFocusEnabled(gbaScreenMode == GbaScreenMode.Single)
+
+        gridHandler.removeCallbacks(gridTicker)
+        gridLayoutKey = ""
+        if (gridActive) {
+            gridHandler.post(gridTicker)
+        } else {
+            binding.layoutGbaGrid.isVisible = false
+            setGameSurfaceSize(
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT
+            )
+            GbaHostBridge.setDesiredDevices(emptySet())
+        }
+    }
+
+    private fun setGameSurfaceSize(width: Int, height: Int) {
+        val params = binding.surfaceEmulation.layoutParams
+        if (params.width == width && params.height == height)
+            return
+        params.width = width
+        params.height = height
+        binding.surfaceEmulation.layoutParams = params
+    }
+
+    // The game keeps the largest 4:3 area the screen allows; the Game Boy screens of the players
+    // whose gamepad has joined stack beside it (below it in portrait). Nobody joined, no screen.
+    private fun arrangeGbaGrid() {
+        val binding = _binding ?: return
+        if (gbaScreenMode != GbaScreenMode.Grid || !NativeLibrary.IsRunning())
+            return
+        val gridViews = listOf(
+            binding.gbaGridView0,
+            binding.gbaGridView1,
+            binding.gbaGridView2,
+            binding.gbaGridView3
+        )
+        // The GBA pads only exist once the game runs, so the screens bind to them here.
+        gridViews.forEachIndexed { index, view ->
+            view.setDisplayedDevice(index)
+            InputOverrider.setGbaInputEnabled(index, true)
+        }
+
+        val active = (0..3).filter {
+            GbaHostBridge.infoFor(it) != null && NativeLibrary.nativeHasGamepadPlayer(it)
+        }
+        val width = binding.root.width
+        val height = binding.root.height
+        if (width <= 0 || height <= 0)
+            return
+        val key = "$active ${width}x$height"
+        if (key == gridLayoutKey)
+            return
+        gridLayoutKey = key
+
+        GbaHostBridge.setDesiredDevices(active.toSet())
+        val match = android.widget.FrameLayout.LayoutParams.MATCH_PARENT
+        if (active.isEmpty()) {
+            binding.layoutGbaGrid.isVisible = false
+            setGameSurfaceSize(match, match)
+            return
+        }
+
+        val landscape = width >= height
+        val count = active.size
+        val bandSize: Int
+        val screenWidth: Int
+        if (landscape) {
+            bandSize = maxOf(width - height * 4 / 3, width / 4)
+            screenWidth = minOf(bandSize, height / count * 3 / 2)
+        } else {
+            bandSize = maxOf(height - width * 3 / 4, height / 4)
+            screenWidth = minOf(width / count, bandSize * 3 / 2)
+        }
+        val screenHeight = screenWidth * 2 / 3
+        val orientation = if (landscape) android.widget.LinearLayout.VERTICAL
+                          else android.widget.LinearLayout.HORIZONTAL
+
+        val container = binding.layoutGbaGrid
+        container.orientation = orientation
+        container.gravity = android.view.Gravity.CENTER
+        val gridParams = container.layoutParams
+        gridParams.width = if (landscape) bandSize else match
+        gridParams.height = if (landscape) match else bandSize
+        (gridParams as? android.widget.FrameLayout.LayoutParams)?.gravity =
+            if (landscape) android.view.Gravity.END else android.view.Gravity.BOTTOM
+        container.layoutParams = gridParams
+        // The 2x2 layout nests the screens two by two; laying both groups out like the outer
+        // band lines the four screens up without moving them to another parent.
+        for (i in 0 until container.childCount) {
+            val group = container.getChildAt(i) as? android.widget.LinearLayout ?: continue
+            group.orientation = orientation
+            group.gravity = android.view.Gravity.CENTER
+            group.layoutParams = android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
+                android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+            group.isVisible = (0 until group.childCount).any {
+                gridViews.indexOf(group.getChildAt(it)) in active
+            }
+        }
+        gridViews.forEachIndexed { index, view ->
+            view.isVisible = index in active
+            view.layoutParams = android.widget.LinearLayout.LayoutParams(screenWidth, screenHeight)
+        }
+        container.isVisible = true
+
+        if (landscape)
+            setGameSurfaceSize(width - bandSize, match)
+        else
+            setGameSurfaceSize(match, height - bandSize)
+    }
 
     override fun surfaceCreated(holder: SurfaceHolder) {
         // We purposely don't do anything here.
@@ -316,6 +481,9 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
         private const val KEY_RIIVOLUTION = "riivolution"
         private const val KEY_SYSTEM_MENU = "systemMenu"
 
+        // How often the Game Boy screens follow the gamepads joining or leaving the game.
+        private const val GRID_REFRESH_MS = 1000L
+
         fun newInstance(
             gamePaths: Array<String>?, riivolution: Boolean, systemMenu: Boolean
         ): EmulationFragment {
@@ -340,4 +508,10 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
             }
         }
     }
+}
+
+private enum class GbaScreenMode {
+    None,
+    Grid,
+    Single
 }

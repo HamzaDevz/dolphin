@@ -20,6 +20,8 @@
 #include "Common/Logging/Log.h"
 #include "Core/Config/MainSettings.h"
 #include "Core/Config/WiimoteSettings.h"
+#include "Core/HW/GBAPad.h"
+#include "Core/HW/GBAPadEmu.h"
 #include "Core/HW/GCPadEmu.h"
 #include "Core/HW/SI/SI_Device.h"
 #include "Core/HW/Wiimote.h"
@@ -46,12 +48,26 @@ InputConfig* GetConfig()
   return &s_config;
 }
 
+bool PortTakesGamepad(SerialInterface::SIDevices device_type, bool gc_adapter)
+{
+  switch (device_type)
+  {
+  case SerialInterface::SIDEVICE_NONE:
+  case SerialInterface::SIDEVICE_GC_CONTROLLER:
+    return true;
+  case SerialInterface::SIDEVICE_GC_GBA_EMULATED:
+    return !gc_adapter;
+  default:
+    return false;
+  }
+}
+
 #ifdef ANDROID
 static constexpr int PORT_COUNT = 4;
-static constexpr u16 ADAPTER_BUTTONS =
-    PAD_BUTTON_LEFT | PAD_BUTTON_RIGHT | PAD_BUTTON_DOWN | PAD_BUTTON_UP | PAD_TRIGGER_Z |
-    PAD_TRIGGER_R | PAD_TRIGGER_L | PAD_BUTTON_A | PAD_BUTTON_B | PAD_BUTTON_X | PAD_BUTTON_Y |
-    PAD_BUTTON_START;
+static constexpr u16 ADAPTER_BUTTONS = PAD_BUTTON_LEFT | PAD_BUTTON_RIGHT | PAD_BUTTON_DOWN |
+                                       PAD_BUTTON_UP | PAD_TRIGGER_Z | PAD_TRIGGER_R |
+                                       PAD_TRIGGER_L | PAD_BUTTON_A | PAD_BUTTON_B | PAD_BUTTON_X |
+                                       PAD_BUTTON_Y | PAD_BUTTON_START;
 
 static Common::EventHook s_gamepad_hotplug_hook;
 static std::mutex s_players_mutex;
@@ -87,15 +103,15 @@ static std::optional<int> GetAdapterChannel(std::string_view gamepad)
   return std::nullopt;
 }
 
-// The ports that can take a player: those with a GameCube controller or with nothing plugged in.
-static std::vector<bool> GetPorts()
+// The ports that can take a player: GameCube controllers, empty ports waiting for one, and
+// emulated GBAs. A GameCube adapter controller never takes a GBA port.
+static std::vector<bool> GetPorts(bool gc_adapter = false)
 {
   std::vector<bool> ports;
   for (int i = 0; i < PORT_COUNT; ++i)
   {
     const SerialInterface::SIDevices type = Config::Get(Config::GetInfoForSIDevice(i));
-    ports.push_back(type == SerialInterface::SIDEVICE_GC_CONTROLLER ||
-                    type == SerialInterface::SIDEVICE_NONE);
+    ports.push_back(PortTakesGamepad(type, gc_adapter));
   }
   return ports;
 }
@@ -181,10 +197,25 @@ static std::optional<WiimoteSource> ApplyPlayer(int port)
   const bool gamecube_controller = !is_wii || chan || GameTakesNoWiimote(port);
   const ciface::Core::Device* pad_device = gamecube_controller ? device.get() : nullptr;
 
+  const bool gba_port =
+      Config::Get(Config::GetInfoForSIDevice(port)) == SerialInterface::SIDEVICE_GC_GBA_EMULATED;
+
   auto* pad = static_cast<GCPad*>(s_config.GetController(port));
+  if (gba_port)
+  {
+    // The player of a GBA port plays through the emulated GBA plugged in their port; the
+    // GameCube controller of that port stays unplugged.
+    auto* gba_pad = static_cast<GBAPad*>(GetGBAConfig()->GetController(port));
+    if (device)
+      gba_pad->LoadGamepadDefaults(g_controller_interface, *device);
+    else
+      gba_pad->SetDefaultDevice(ciface::Core::DeviceQualifier{});
+    gba_pad->UpdateReferences(g_controller_interface);
+    pad->SetDefaultDevice(ciface::Core::DeviceQualifier{});
+  }
   // Keep a mapping made for a gamepad of the same kind (same source and name, another number).
-  if (pad_device && HasInputMapped(*pad) &&
-      InputCommon::IsSameKindOfGamepad(pad->GetDefaultDevice().ToString(), gamepad))
+  else if (pad_device && HasInputMapped(*pad) &&
+           InputCommon::IsSameKindOfGamepad(pad->GetDefaultDevice().ToString(), gamepad))
   {
     pad->SetDefaultDevice(gamepad);
   }
@@ -310,6 +341,16 @@ static void OnDevicesChanged()
   s_hotplug.DevicesChanged(InputCommon::GamepadHotplug::Clock::now());
 }
 
+#ifdef ANDROID
+bool HasGamepadPlayer(int port)
+{
+  if (port < 0 || port > 3)
+    return false;
+  std::lock_guard lk(s_players_mutex);
+  return !s_players.GetGamepad(port).empty();
+}
+#endif
+
 // Done from the controller polling, so only while a game runs: frees the players whose gamepad
 // went away once the devices have settled, and lets the adapter controllers join on a button press.
 void UpdatePlayers()
@@ -349,7 +390,7 @@ void UpdatePlayers()
   s_adapter_pressed = adapter_pressed;
   if (new_presses)
   {
-    const auto ports = GetPorts();
+    const auto ports = GetPorts(true);
     for (int chan = 0; chan < PORT_COUNT; ++chan)
     {
       if (!(new_presses & (1 << chan)))

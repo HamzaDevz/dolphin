@@ -68,6 +68,7 @@
 
 #include "jni/AndroidCommon/AndroidCommon.h"
 #include "jni/AndroidCommon/IDCache.h"
+#include "jni/GBA/AndroidGBAHost.h"
 #include "jni/HotkeyScheduler.h"
 
 namespace
@@ -201,7 +202,7 @@ void Host_TitleChanged()
 
 std::unique_ptr<GBAHostInterface> Host_CreateGBAHost(std::weak_ptr<HW::GBA::Core> core)
 {
-  return nullptr;
+  return CreateAndroidGBAHost(std::move(core));
 }
 
 static bool MsgAlert(const char* caption, const char* text, bool yes_no, Common::MsgType style)
@@ -278,6 +279,12 @@ JNIEXPORT jboolean JNICALL Java_org_dolphinemu_dolphinemu_NativeLibrary_IsRunnin
 }
 
 JNIEXPORT jboolean JNICALL
+Java_org_dolphinemu_dolphinemu_NativeLibrary_nativeHasGamepadPlayer(JNIEnv*, jclass, jint port)
+{
+  return static_cast<jboolean>(Pad::HasGamepadPlayer(port));
+}
+
+JNIEXPORT jboolean JNICALL
 Java_org_dolphinemu_dolphinemu_NativeLibrary_IsRunningAndUnpaused(JNIEnv*, jclass)
 {
   return static_cast<jboolean>(Core::GetState(Core::System::GetInstance()) == Core::State::Running);
@@ -308,7 +315,7 @@ JNIEXPORT void JNICALL Java_org_dolphinemu_dolphinemu_NativeLibrary_SaveScreenSh
 }
 
 JNIEXPORT void JNICALL Java_org_dolphinemu_dolphinemu_NativeLibrary_HandBackFirstPlayer(JNIEnv*,
-                                                                                       jclass)
+                                                                                        jclass)
 {
   Pad::HandBackFirstPlayer();
 }

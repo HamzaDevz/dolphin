@@ -537,8 +537,8 @@ static void EmuThread(Core::System& system, std::unique_ptr<BootParameters> boot
   g_controller_interface.ChangeWindow(wsi.render_window);
 
   Pad::LoadConfig();
-  Pad::AutoAssignGamepads();
   Pad::LoadGBAConfig();
+  Pad::AutoAssignGamepads();
   Keyboard::LoadConfig();
 
   BootSessionData boot_session_data = std::move(boot->boot_session_data);

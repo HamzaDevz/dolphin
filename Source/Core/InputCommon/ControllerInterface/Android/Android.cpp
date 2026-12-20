@@ -862,6 +862,8 @@ static jintArray CreateKeyCodesArray(JNIEnv* env)
   return keycodes_array;
 }
 
+static std::atomic<bool> s_methods_cached{false};
+
 InputBackend::InputBackend(ControllerInterface* controller_interface)
     : ciface::InputBackend(controller_interface)
 {
@@ -972,10 +974,14 @@ InputBackend::InputBackend(ControllerInterface* controller_interface)
                             s_controller_interface_register_input_device_listener);
 
   RegisterDevicesChangedCallbackIfNeeded(env, s_controller_interface_class);
+
+  s_methods_cached.store(true, std::memory_order_release);
 }
 
 InputBackend::~InputBackend()
 {
+  s_methods_cached.store(false, std::memory_order_release);
+
   JNIEnv* env = IDCache::GetEnvForThread();
 
   env->CallStaticVoidMethod(s_controller_interface_class,
@@ -1111,6 +1117,9 @@ JNIEXPORT jboolean JNICALL
 Java_org_dolphinemu_dolphinemu_features_input_model_ControllerInterface_dispatchKeyEventNative(
     JNIEnv* env, jclass, jobject key_event)
 {
+  if (!ciface::Android::s_methods_cached.load(std::memory_order_acquire))
+    return JNI_FALSE;  // Pad events can arrive before the input backend finished its JNI cache.
+
   const jint action = env->CallIntMethod(key_event, s_key_event_get_action);
   ControlState state;
   switch (action)
@@ -1162,6 +1171,9 @@ JNIEXPORT jboolean JNICALL
 Java_org_dolphinemu_dolphinemu_features_input_model_ControllerInterface_dispatchGenericMotionEventNative(
     JNIEnv* env, jclass, jobject motion_event)
 {
+  if (!ciface::Android::s_methods_cached.load(std::memory_order_acquire))
+    return JNI_FALSE;  // Pad events can arrive before the input backend finished its JNI cache.
+
   const jint device_id = env->CallIntMethod(motion_event, s_input_event_get_device_id);
   const std::shared_ptr<ciface::Core::Device> device = FindDevice(device_id);
   if (!device)
@@ -1258,6 +1270,9 @@ JNIEXPORT void JNICALL
 Java_org_dolphinemu_dolphinemu_features_input_model_ControllerInterface_00024InputDeviceListener_onInputDeviceAdded(
     JNIEnv* env, jobject, jint device_id)
 {
+  if (!ciface::Android::s_methods_cached.load(std::memory_order_acquire))
+    return;  // Device callback may fire while the backend constructor is still caching JNI ids.
+
   ciface::Android::InputBackend::AddDevice(env, device_id);
 }
 

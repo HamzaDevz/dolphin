@@ -5,6 +5,7 @@ package org.dolphinemu.dolphinemu.features.settings.ui
 import android.os.Bundle
 import android.text.TextUtils
 import androidx.appcompat.app.AppCompatActivity
+import org.dolphinemu.dolphinemu.features.dualscreen.GbaLinkSettings
 import org.dolphinemu.dolphinemu.features.settings.model.Settings
 import org.dolphinemu.dolphinemu.utils.AfterDirectoryInitializationRunner
 import org.dolphinemu.dolphinemu.utils.Log
@@ -144,6 +145,10 @@ class SettingsActivityPresenter(
                 menuTag, Bundle().apply {
                     putInt(SettingsFragmentPresenter.ARG_SERIALPORT1_TYPE, value)
                 })
+
+            // Emulated GBA: configure the GBA plugged into this port
+            menuTag.isGCPadMenu && value == GbaLinkSettings.SIDEVICE_GC_GBA_EMULATED -> MenuTagAction(
+                MenuTag.getGBAPadMenuTag(menuTag.subType), null)
 
             // Not disabled
             menuTag.isGCPadMenu && value != 0 -> MenuTagAction(

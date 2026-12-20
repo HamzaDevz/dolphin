@@ -38,6 +38,60 @@
         android:focusable="true"
         android:focusableInTouchMode="true" />
 
+    <org.dolphinemu.dolphinemu.features.dualscreen.GbaScreenView
+        android:id="@+id/surface_gba_screen"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone" />
+    <!-- 2x2 grid of the four linked Game Boy Advance screens -->
+    <LinearLayout
+        android:id="@+id/layout_gba_grid"
+        android:layout_width="wrap_content"
+        android:layout_height="match_parent"
+        android:layout_gravity="end"
+        android:orientation="horizontal"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <org.dolphinemu.dolphinemu.features.dualscreen.GbaScreenView
+                android:id="@+id/gba_grid_view0"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1" />
+
+            <org.dolphinemu.dolphinemu.features.dualscreen.GbaScreenView
+                android:id="@+id/gba_grid_view1"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <org.dolphinemu.dolphinemu.features.dualscreen.GbaScreenView
+                android:id="@+id/gba_grid_view2"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1" />
+
+            <org.dolphinemu.dolphinemu.features.dualscreen.GbaScreenView
+                android:id="@+id/gba_grid_view3"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1" />
+        </LinearLayout>
+    </LinearLayout>
+
+
     <Button
         android:id="@+id/done_control_config"
         android:layout_width="wrap_content"

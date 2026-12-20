@@ -16,6 +16,7 @@ import org.dolphinemu.dolphinemu.features.settings.model.ConfigChangedCallback
 import org.dolphinemu.dolphinemu.model.GameFile
 import org.dolphinemu.dolphinemu.model.GameFileCache
 import org.dolphinemu.dolphinemu.model.TitleDatabase
+import org.dolphinemu.dolphinemu.model.GbaGameFile
 import org.dolphinemu.dolphinemu.ui.platform.Platform
 import org.dolphinemu.dolphinemu.ui.platform.PlatformTab
 import org.dolphinemu.dolphinemu.utils.AfterDirectoryInitializationRunner
@@ -29,6 +30,7 @@ object GameFileCacheManager {
     private var gameFileCache: GameFileCache? = null
     private val gameFiles = MutableLiveData(emptyArray<GameFile>())
     private var titleDatabase = AtomicReference<TitleDatabase>(null)
+    private val gbaGameFiles = MutableLiveData(emptyArray<GbaGameFile>())
     private var firstLoadDone = false
     private var recursiveScanEnabled = false
 
@@ -41,7 +43,16 @@ object GameFileCacheManager {
     }
 
     @JvmStatic
+    fun getGbaGameFilesLiveData(): LiveData<Array<GbaGameFile>> {
+        return gbaGameFiles
+    }
+
+    @JvmStatic
     fun getGameFilesForPlatformTab(platformTab: PlatformTab): List<GameFile> {
+        if (platformTab == PlatformTab.GBA) {
+            return emptyList()
+        }
+
         val allGames = gameFiles.value!!
         val platformTabGames = ArrayList<GameFile>()
         for (game in allGames) {
@@ -50,6 +61,11 @@ object GameFileCacheManager {
             }
         }
         return platformTabGames
+    }
+
+    @JvmStatic
+    fun getGbaGameFiles(): List<GbaGameFile> {
+        return gbaGameFiles.value!!.toList()
     }
 
     @JvmStatic
@@ -180,6 +196,7 @@ object GameFileCacheManager {
             val titleDatabaseJob = MainScope().async(Dispatchers.IO) {
                 TitleDatabase.load()
             }
+            loadCachedGbaGameFiles()
 
             withContext(Dispatchers.IO) {
                 setUpAutomaticRescan()
@@ -194,6 +211,7 @@ object GameFileCacheManager {
             }
 
             firstLoadDone = true
+            updateGbaGameFiles()
         }
 
         loadInProgress.value = false
@@ -210,6 +228,8 @@ object GameFileCacheManager {
             // Wait until loadInProgress becomes false
             loadInProgress.asFlow().first { !it }
         }
+
+        updateGbaGameFiles()
 
         val titleDatabaseJob = MainScope().async(Dispatchers.IO) {
             val newTitleDatabase = TitleDatabase.load()
@@ -252,6 +272,17 @@ object GameFileCacheManager {
             lhs.getTitle(titleDatabase).compareTo(rhs.getTitle(titleDatabase), ignoreCase = true)
         }
         gameFiles.postValue(gameFilesTemp)
+    }
+
+    private fun updateGbaGameFiles() {
+        val recursiveScan = BooleanSetting.MAIN_RECURSIVE_ISO_PATHS.boolean
+        val gbaFiles = GbaGameFileCache.scan(GameFileCache.getIsoPaths(), recursiveScan)
+        gbaGameFiles.postValue(gbaFiles)
+        GbaGameFileCache.save(gbaFiles)
+    }
+
+    private fun loadCachedGbaGameFiles() {
+        GbaGameFileCache.load()?.let(gbaGameFiles::postValue)
     }
 
     private fun createGameFileCacheIfNeeded() {

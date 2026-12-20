@@ -15,6 +15,11 @@ namespace ControllerEmu
 class ControlGroup;
 }
 
+namespace SerialInterface
+{
+enum SIDevices : int;
+}
+
 namespace Pad
 {
 void Shutdown();
@@ -28,10 +33,16 @@ void HandBackFirstPlayer();
 // Android: frees the players whose gamepad went away and maps the ones who joined. Called from
 // the controller polling.
 void UpdatePlayers();
+// Android: whether a physical gamepad currently holds this port as a player.
+bool HasGamepadPlayer(int port);
 // Android: maps the players' gamepads again, after loading the controller configs undid them.
 void ApplyPlayers();
 void GenerateDynamicInputTextures();
 bool IsInitialized();
+
+// Whether a gamepad can take this serial port. A GameCube adapter controller bypasses the
+// controller interface, so it could never drive an emulated GBA.
+bool PortTakesGamepad(SerialInterface::SIDevices device_type, bool gc_adapter);
 
 InputConfig* GetConfig();
 
