@@ -712,7 +712,27 @@ public:
 
   jobject GetSensorEventListener() { return m_sensor_event_listener; }
 
+  // Starts each input from what the same input of other read.
+  void CopyInputStatesFrom(const AndroidDevice& other)
+  {
+    std::unordered_map<std::string, const AndroidInput*> old_inputs;
+    for (const AndroidInput* input : other.m_android_inputs)
+      old_inputs.emplace(input->GetName(), input);
+    for (AndroidInput* input : m_android_inputs)
+    {
+      if (const auto it = old_inputs.find(input->GetName()); it != old_inputs.end())
+        input->CopyStateFrom(*it->second);
+    }
+  }
+
 private:
+  template <typename T>
+  T* Track(T* input)
+  {
+    m_android_inputs.push_back(input);
+    return input;
+  }
+
   void AddKeys(JNIEnv* env, jobject input_device)
   {
     jbooleanArray keys_array = reinterpret_cast<jbooleanArray>(
@@ -727,7 +747,7 @@ private:
         continue;
 
       if (keys[i])
-        AddInput(new AndroidKey(i));
+        AddInput(Track(new AndroidKey(i)));
     }
     env->ReleaseBooleanArrayElements(keys_array, keys, JNI_ABORT);
     env->DeleteLocalRef(keys_array);
@@ -752,9 +772,9 @@ private:
       AndroidAxis* positive = nullptr;
       AndroidAxis* negative = nullptr;
       if (max > 0)
-        positive = new AndroidAxis(source, axis, false);
+        positive = Track(new AndroidAxis(source, axis, false));
       if (min < 0)
-        negative = new AndroidAxis(source, axis, true);
+        negative = Track(new AndroidAxis(source, axis, true));
 
       if (positive && negative)
         AddFullAnalogSurfaceInputs(positive, negative);
@@ -796,7 +816,8 @@ private:
     {
       const jstring axis_name =
           reinterpret_cast<jstring>(env->GetObjectArrayElement(j_axis_names, i));
-      AddInput(new AndroidSensorAxis(env, sensor_event_listener, axis_name, negative_axes[i]));
+      AddInput(
+          Track(new AndroidSensorAxis(env, sensor_event_listener, axis_name, negative_axes[i])));
       env->DeleteLocalRef(axis_name);
     }
 
@@ -842,6 +863,9 @@ private:
     env->DeleteLocalRef(j_vibrator_ids);
   }
 
+  // Only the inputs made here: the full analog surfaces the base class adds are not AndroidInputs.
+  // Declared first, as m_sensor_event_listener's initializer already adds inputs.
+  std::vector<AndroidInput*> m_android_inputs;
   const jobject m_sensor_event_listener;
   const int m_source;
   const int m_controller_number;
@@ -1026,17 +1050,8 @@ void InputBackend::AddDevice(JNIEnv* env, jint device_id)
 
   env->DeleteLocalRef(input_device);
 
-  if (old_device)
-  {
-    std::unordered_map<std::string, const AndroidInput*> old_inputs;
-    for (const ciface::Core::Device::Input* input : old_device->Inputs())
-      old_inputs.emplace(input->GetName(), static_cast<const AndroidInput*>(input));
-    for (ciface::Core::Device::Input* input : device->Inputs())
-    {
-      if (const auto it = old_inputs.find(input->GetName()); it != old_inputs.end())
-        static_cast<AndroidInput*>(input)->CopyStateFrom(*it->second);
-    }
-  }
+  if (old_device && old_device->GetSource() == SOURCE)
+    device->CopyInputStatesFrom(static_cast<const AndroidDevice&>(*old_device));
 
   RemoveDevice(device_id);
 
