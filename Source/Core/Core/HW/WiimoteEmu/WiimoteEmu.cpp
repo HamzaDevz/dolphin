@@ -820,7 +820,7 @@ void Wiimote::LoadGamepadDefaults(const ControllerInterface& ciface,
   m_buttons->SetControlExpression(3, any_of({built_in ? "Button Y" : "Button X"}));  // 2
   m_buttons->SetControlExpression(4, any_of({"Select"}));                            // -
   m_buttons->SetControlExpression(5, any_of({"Start"}));                             // +
-  m_buttons->SetControlExpression(6, any_of({"Button L3"}));                         // Home
+  // No Home: a stick click opens the HOME Menu in the middle of a game too easily.
 
   m_dpad->SetControlExpression(0, any_of({"Axis 16-"}));
   m_dpad->SetControlExpression(1, any_of({"Axis 16+"}));
