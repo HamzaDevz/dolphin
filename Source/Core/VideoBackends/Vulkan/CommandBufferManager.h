@@ -23,6 +23,10 @@ public:
 
   bool Initialize(size_t swapchain_image_count);
 
+  // A recreated swap chain can have more images than the first one: each needs its own semaphore.
+  // Only call while the worker thread is idle.
+  bool EnsurePresentSemaphores(size_t swapchain_image_count);
+
   // These command buffers are allocated per-frame. They are valid until the command buffer
   // is submitted, after that you should call these functions again.
   VkCommandBuffer GetCurrentInitCommandBuffer()

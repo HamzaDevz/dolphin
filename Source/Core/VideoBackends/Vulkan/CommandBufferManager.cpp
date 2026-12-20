@@ -95,18 +95,8 @@ bool CommandBufferManager::CreateCommandBuffers(size_t swapchain_image_count)
     }
   }
 
-  m_present_semaphores.reserve(swapchain_image_count);
-  for (uint32_t i = 0; i < swapchain_image_count; i++)
-  {
-    VkSemaphore present_semaphore;
-    res = vkCreateSemaphore(device, &semaphore_create_info, nullptr, &present_semaphore);
-    if (res != VK_SUCCESS)
-    {
-      LOG_VULKAN_ERROR(res, "vkCreateSemaphore failed: ");
-      return false;
-    }
-    m_present_semaphores.push_back(present_semaphore);
-  }
+  if (!EnsurePresentSemaphores(swapchain_image_count))
+    return false;
 
   // Activate the first command buffer. BeginCommandBuffer moves forward, so start with the last
   m_current_cmd_buffer = static_cast<u32>(m_command_buffers.size()) - 1;
@@ -306,6 +296,25 @@ void CommandBufferManager::WaitForCommandBufferCompletion(u32 index)
   }
 
   m_completed_fence_counter = now_completed_counter;
+}
+
+bool CommandBufferManager::EnsurePresentSemaphores(size_t swapchain_image_count)
+{
+  VkSemaphoreCreateInfo semaphore_create_info = {VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO, nullptr,
+                                                 0};
+  while (m_present_semaphores.size() < swapchain_image_count)
+  {
+    VkSemaphore present_semaphore;
+    VkResult res = vkCreateSemaphore(g_vulkan_context->GetDevice(), &semaphore_create_info,
+                                     nullptr, &present_semaphore);
+    if (res != VK_SUCCESS)
+    {
+      LOG_VULKAN_ERROR(res, "vkCreateSemaphore failed: ");
+      return false;
+    }
+    m_present_semaphores.push_back(present_semaphore);
+  }
+  return true;
 }
 
 void CommandBufferManager::SubmitCommandBuffer(bool submit_on_worker_thread,

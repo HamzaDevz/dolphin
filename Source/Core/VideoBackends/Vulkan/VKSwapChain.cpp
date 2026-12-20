@@ -422,6 +422,10 @@ bool SwapChain::SetupSwapChainImages()
                                 images.data());
   ASSERT(res == VK_SUCCESS);
 
+  // The command buffer manager does not exist yet for the first swap chain, which sizes it.
+  if (g_command_buffer_mgr && !g_command_buffer_mgr->EnsurePresentSemaphores(image_count))
+    return false;
+
   const TextureConfig texture_config(
       TextureConfig(m_width, m_height, 1, m_layers, 1, m_texture_format,
                     AbstractTextureFlag_RenderTarget, AbstractTextureType::Texture_2DArray));
