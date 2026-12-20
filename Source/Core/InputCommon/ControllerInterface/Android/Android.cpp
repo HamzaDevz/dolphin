@@ -532,6 +532,12 @@ public:
 
   Clock::time_point GetLastPolled() const { return m_last_polled.load(std::memory_order_relaxed); }
 
+  void CopyStateFrom(const AndroidInput& other)
+  {
+    m_state.store(other.m_state.load(std::memory_order_relaxed), std::memory_order_relaxed);
+    m_last_polled.store(other.GetLastPolled(), std::memory_order_relaxed);
+  }
+
 private:
   std::string m_name;
   std::atomic<ControlState> m_state = 0;
@@ -988,15 +994,24 @@ InputBackend::~InputBackend()
 
 void InputBackend::AddDevice(JNIEnv* env, jint device_id)
 {
-  // Remove the device in case it already exists (maybe it's possible for a device to connect,
-  // be processed by PopulateDevices, and then be processed by onInputDeviceAdded)
-  RemoveDevice(device_id);
+  // Android reports a device as changed while it plays (a DualShock 4, for its touchpad, each time
+  // the displays are configured again): the new one starts from what the old one read, or a button
+  // held through the change would read as released until pressed again.
+  std::shared_ptr<ciface::Core::Device> old_device;
+  if (const auto it = s_device_id_to_device_qualifier.find(device_id);
+      it != s_device_id_to_device_qualifier.end())
+  {
+    old_device = g_controller_interface.FindDevice(it->second);
+  }
 
   jobject input_device =
       env->CallStaticObjectMethod(s_input_device_class, s_input_device_get_device, device_id);
 
   if (!input_device)
   {
+    // Remove the device in case it already exists (maybe it's possible for a device to connect,
+    // be processed by PopulateDevices, and then be processed by onInputDeviceAdded)
+    RemoveDevice(device_id);
     ERROR_LOG_FMT(CONTROLLERINTERFACE, "Could not find device with ID {}", device_id);
     return;
   }
@@ -1004,6 +1019,20 @@ void InputBackend::AddDevice(JNIEnv* env, jint device_id)
   auto device = std::make_shared<AndroidDevice>(env, device_id, input_device);
 
   env->DeleteLocalRef(input_device);
+
+  if (old_device)
+  {
+    std::unordered_map<std::string, const AndroidInput*> old_inputs;
+    for (const ciface::Core::Device::Input* input : old_device->Inputs())
+      old_inputs.emplace(input->GetName(), static_cast<const AndroidInput*>(input));
+    for (ciface::Core::Device::Input* input : device->Inputs())
+    {
+      if (const auto it = old_inputs.find(input->GetName()); it != old_inputs.end())
+        static_cast<AndroidInput*>(input)->CopyStateFrom(*it->second);
+    }
+  }
+
+  RemoveDevice(device_id);
 
   if (device->Inputs().empty() && device->Outputs().empty())
     return;
