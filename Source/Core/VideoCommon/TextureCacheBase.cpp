@@ -29,6 +29,7 @@
 #include "Core/ConfigManager.h"
 #include "Core/FifoPlayer/FifoPlayer.h"
 #include "Core/FifoPlayer/FifoRecorder.h"
+#include "Core/HW/GPFifo.h"
 #include "Core/HW/Memmap.h"
 #include "Core/System.h"
 
@@ -38,6 +39,7 @@
 #include "VideoCommon/Assets/CustomTextureData.h"
 #include "VideoCommon/Assets/TextureAssetUtils.h"
 #include "VideoCommon/BPMemory.h"
+#include "VideoCommon/CommandProcessor.h"
 #include "VideoCommon/FramebufferManager.h"
 #include "VideoCommon/GraphicsModSystem/Runtime/FBInfo.h"
 #include "VideoCommon/GraphicsModSystem/Runtime/GraphicsModActionData.h"
@@ -2259,6 +2261,25 @@ bool TextureCacheBase::CopyFilterCanOverflow(const std::array<u32, 3>& coefficie
   return coefficients[0] + coefficients[1] + coefficients[2] >= 128;
 }
 
+// Rows [first, second) of an XFB copy that land on the FIFO the CP is reading. The PAL version of
+// Resident Evil copies 528 lines to a 448 line buffer at boot, and the end reaches the FIFO. On
+// hardware the CP has fetched the next commands by then, but the filler that stands in for the XFB
+// would replace them before they are decoded.
+static std::pair<u32, u32> GetRowsOverFifo(u32 address, u32 stride, u32 rows)
+{
+  const auto& fifo = Core::System::GetInstance().GetCommandProcessor().GetFifo();
+  const u64 fifo_start = fifo.CPBase.load(std::memory_order_relaxed);
+  const u64 fifo_end = u64{fifo.CPEnd.load(std::memory_order_relaxed)} + GPFifo::GATHER_PIPE_SIZE;
+  const u64 start = address;
+  const u64 end = start + u64{stride} * rows;
+  if (fifo_start >= fifo_end || fifo_start >= end || fifo_end <= start)
+    return {rows, rows};
+
+  const u32 first = fifo_start > start ? static_cast<u32>((fifo_start - start) / stride) : 0;
+  const u32 last = static_cast<u32>(std::min<u64>((fifo_end - start + stride - 1) / stride, rows));
+  return {first, last};
+}
+
 void TextureCacheBase::CopyRenderTargetToTexture(FramebufferCopyResolvedData& resolved_data)
 {
   // Emulation methods:
@@ -2384,8 +2405,13 @@ void TextureCacheBase::CopyRenderTargetToTexture(FramebufferCopyResolvedData& re
   {
     if (resolved_data.is_xfb)
     {
-      UninitializeXFBMemory(dst, resolved_data.source_data.dest_stride, resolved_data.bytes_per_row,
-                            resolved_data.num_blocks_y);
+      const u32 stride = resolved_data.source_data.dest_stride;
+      const u32 rows = resolved_data.num_blocks_y;
+      const auto [first_row, end_row] =
+          GetRowsOverFifo(resolved_data.source_data.dest_address, stride, rows);
+      UninitializeXFBMemory(dst, stride, resolved_data.bytes_per_row, first_row);
+      UninitializeXFBMemory(dst + size_t{stride} * end_row, stride, resolved_data.bytes_per_row,
+                            rows - end_row);
     }
     else
     {
