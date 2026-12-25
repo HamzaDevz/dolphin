@@ -31,7 +31,7 @@ public:
     u32 vendorID;
     u32 deviceID;
     VkDeviceSize minUniformBufferOffsetAlignment;
-    VkDeviceSize bufferImageGranularity;
+    VkDeviceSize optimalBufferCopyOffsetAlignment;
     u32 maxTexelBufferElements;
     u32 maxImageDimension2D;
     VkSampleCountFlags framebufferColorSampleCounts;
@@ -114,7 +114,10 @@ public:
   {
     return m_device_info.minUniformBufferOffsetAlignment;
   }
-  VkDeviceSize GetBufferImageGranularity() const { return m_device_info.bufferImageGranularity; }
+  VkDeviceSize GetBufferCopyOffsetAlignment() const
+  {
+    return m_device_info.optimalBufferCopyOffsetAlignment;
+  }
   float GetMaxSamplerAnisotropy() const { return m_device_info.maxSamplerAnisotropy; }
 
   // Returns true if the specified extension is supported and enabled.

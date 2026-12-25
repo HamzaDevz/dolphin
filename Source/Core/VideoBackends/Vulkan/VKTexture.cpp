@@ -376,7 +376,11 @@ void VKTexture::Load(u32 level, u32 width, u32 height, u32 row_length, const u8*
 
   // For unaligned textures, we can save some memory in the transfer buffer by skipping the rows
   // that lie outside of the texture's dimensions.
-  const u32 upload_alignment = static_cast<u32>(g_vulkan_context->GetBufferImageGranularity());
+  // The offset of the copy also has to be a multiple of the size of a block: Adreno reads compressed
+  // textures from the wrong address otherwise. Both values are powers of two.
+  const u32 upload_alignment =
+      std::max(static_cast<u32>(g_vulkan_context->GetBufferCopyOffsetAlignment()),
+               GetTexelSizeForFormat(m_config.format));
   const u32 block_size = GetBlockSizeForFormat(GetFormat());
   const u32 num_rows = Common::DivideRoundingUp(height, block_size);
   const u32 source_pitch = CalculateStrideForFormat(m_config.format, row_length);

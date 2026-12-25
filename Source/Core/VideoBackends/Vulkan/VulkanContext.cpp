@@ -81,7 +81,8 @@ VulkanContext::PhysicalDeviceInfo::PhysicalDeviceInfo(VkPhysicalDevice device)
   deviceID = properties.deviceID;
   minUniformBufferOffsetAlignment =
       std::max<VkDeviceSize>(properties.limits.minUniformBufferOffsetAlignment, 1);
-  bufferImageGranularity = std::max<VkDeviceSize>(properties.limits.bufferImageGranularity, 1);
+  optimalBufferCopyOffsetAlignment =
+      std::max<VkDeviceSize>(properties.limits.optimalBufferCopyOffsetAlignment, 1);
   maxTexelBufferElements = properties.limits.maxTexelBufferElements;
   maxImageDimension2D = properties.limits.maxImageDimension2D;
   framebufferColorSampleCounts = properties.limits.framebufferColorSampleCounts;
