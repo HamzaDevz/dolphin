@@ -574,11 +574,16 @@ void CommandProcessorManager::SetCpStatusRegister()
 void CommandProcessorManager::SetCpControlRegister()
 {
   // Just before disabling reads, give the GPU a chance to catch up.
-  if (m_fifo.bFF_GPReadEnable.load(std::memory_order_relaxed) && !m_cp_ctrl_reg.GPReadEnable)
-  {
+  const bool stop_reading =
+      m_fifo.bFF_GPReadEnable.load(std::memory_order_relaxed) && !m_cp_ctrl_reg.GPReadEnable;
+  if (stop_reading)
     m_system.GetFifo().SyncGPUForRegisterAccess();
-  }
   m_fifo.bFF_GPReadEnable.store(m_cp_ctrl_reg.GPReadEnable, std::memory_order_relaxed);
+
+  // Games stop the reads to give the FIFO new pointers. In dual core mode the GPU thread can still be
+  // running a chunk, and would then store its own read pointer and distance over the new ones.
+  if (stop_reading)
+    m_system.GetFifo().FlushGpu();
   m_fifo.bFF_BPInt.store(m_cp_ctrl_reg.BPInt, std::memory_order_relaxed);
   m_fifo.bFF_BPEnable.store(m_cp_ctrl_reg.BPEnable, std::memory_order_relaxed);
   m_fifo.bFF_HiWatermarkInt.store(m_cp_ctrl_reg.FifoOverflowIntEnable, std::memory_order_relaxed);
