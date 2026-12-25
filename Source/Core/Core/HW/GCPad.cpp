@@ -20,6 +20,7 @@
 #include "Common/Logging/Log.h"
 #include "Core/Config/MainSettings.h"
 #include "Core/Config/WiimoteSettings.h"
+#include "Core/ConfigManager.h"
 #include "Core/HW/GBAPad.h"
 #include "Core/HW/GBAPadEmu.h"
 #include "Core/HW/GCPadEmu.h"
@@ -158,6 +159,14 @@ static bool GameTakesNoWiimote(int port)
   return false;
 }
 
+// A game that refuses to start with an extension plugged in the Wii Remote.
+static bool GameTakesBareWiimote()
+{
+  bool bare = false;
+  SConfig::GetInstance().LoadGameIni().GetOrCreateSection("Controls")->Get("BareWiimote", &bare);
+  return bare;
+}
+
 // Gives the Wii Remote of the same number to the player's gamepad, with the extension its kind of
 // pad plays with, or unplugs it without one. Returns the source the Wii Remote takes.
 static std::optional<WiimoteSource> ApplyWiimotePlayer(int port, const ciface::Core::Device* device)
@@ -169,6 +178,8 @@ static std::optional<WiimoteSource> ApplyWiimotePlayer(int port, const ciface::C
   if (device)
   {
     wiimote->LoadGamepadDefaults(g_controller_interface, *device);
+    if (GameTakesBareWiimote())
+      wiimote->UnplugExtension(*device);
     wiimote->UpdateReferences(g_controller_interface);
   }
   return device ? WiimoteSource::Emulated : WiimoteSource::None;

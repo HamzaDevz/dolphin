@@ -795,6 +795,17 @@ void Wiimote::LoadDefaults(const ControllerInterface& ciface)
   m_attachments->GetAttachmentList()[DEFAULT_EXT]->LoadDefaults();
 }
 
+void Wiimote::UnplugExtension(const ciface::Core::Device& device)
+{
+  m_attachments->SetSelectedAttachment(ExtensionNumber::NONE);
+  if (device.FindInput("Button R3"))
+  {
+    m_attachments->GetSelectionSetting().GetInputReference().SetExpression(
+        fmt::format("if(toggle(hold(`Button R3`, 1)), {}, {})", int(ExtensionNumber::NUNCHUK),
+                    int(ExtensionNumber::NONE)));
+  }
+}
+
 void Wiimote::LoadGamepadDefaults(const ControllerInterface& ciface,
                                   const ciface::Core::Device& device)
 {
