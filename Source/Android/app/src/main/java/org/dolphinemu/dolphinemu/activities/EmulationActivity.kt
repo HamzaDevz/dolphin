@@ -12,6 +12,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.Process
 import android.util.SparseIntArray
 import android.view.KeyEvent
 import android.view.MenuItem
@@ -434,6 +435,29 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
         super.onDestroy()
         getSystemService(DisplayManager::class.java).unregisterDisplayListener(dockListener)
         settings.close()
+        if (exitingToFrontend && isFinishing) {
+            endProcess()
+        }
+    }
+
+    // Leaving with Select+Start closes the whole app, Dolphin's own game list included.
+    override fun finish() {
+        if (exitingToFrontend && !isFinishing) finishAffinity() else super.finish()
+    }
+
+    // Android keeps the process, and its memory, once the activity is gone. The exit state is on
+    // disk when the emulation thread ends. A game launched meanwhile runs in this process: keep it.
+    private fun endProcess() {
+        Thread({
+            emulationThread?.join(10_000)
+            Handler(Looper.getMainLooper()).post {
+                val current = NativeLibrary.getEmulationActivity()
+                if (!ignoreLaunchRequests && (current == null || current === this)) {
+                    Log.info("[EmulationActivity] Game closed, ending the process")
+                    Process.killProcess(Process.myPid())
+                }
+            }
+        }, "EndProcess").start()
     }
 
     // The TV went away with the dock: player 1 goes back to the handheld's own gamepad.
@@ -1218,6 +1242,10 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
     companion object {
         private const val BACKSTACK_NAME_MENU = "menu"
         private const val BACKSTACK_NAME_SUBMENU = "submenu"
+
+        // Runs the core, across the re-creations of the activity.
+        @Volatile
+        var emulationThread: Thread? = null
 
         private var ignoreLaunchRequests = false
         // The games being emulated, and the launch a frontend asked for while they ran.

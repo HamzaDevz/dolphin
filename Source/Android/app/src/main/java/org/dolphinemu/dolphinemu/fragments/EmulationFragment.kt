@@ -455,6 +455,7 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
                 }
                 EmulationActivity.stopIgnoringLaunchRequests()
             }, "NativeEmulation")
+            EmulationActivity.emulationThread = emulationThread
             emulationThread.start()
         } else {
             if (!EmulationActivity.hasUserPausedEmulation && !NativeLibrary.IsShowingAlertMessage()) {
