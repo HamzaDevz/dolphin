@@ -95,21 +95,7 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
         val doneButton = binding.doneControlConfig
         doneButton?.setOnClickListener { stopConfiguringControls() }
 
-        if (inputOverlay != null) {
-            view.post {
-                val overlayX = inputOverlay!!.left
-                val overlayY = inputOverlay!!.top
-                inputOverlay?.setSurfacePosition(
-                    Rect(
-                        surfaceView.left - overlayX,
-                        surfaceView.top - overlayY,
-                        surfaceView.right - overlayX,
-                        surfaceView.bottom - overlayY
-                    )
-                )
-            }
-        }
-
+        view.post { updateOverlaySurfacePosition() }
         view.post { applyGbaScreenMode() }
     }
 
@@ -120,11 +106,28 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
         _binding = null
     }
 
+    private fun updateOverlaySurfacePosition() {
+        val overlay = inputOverlay ?: return
+        val surfaceView = binding.surfaceEmulation
+
+        val overlayX = overlay.left
+        val overlayY = overlay.top
+        overlay.setSurfacePosition(
+            Rect(
+                surfaceView.left - overlayX,
+                surfaceView.top - overlayY,
+                surfaceView.right - overlayX,
+                surfaceView.bottom - overlayY
+            )
+        )
+    }
+
     override fun onResume() {
         super.onResume()
         if (NativeLibrary.IsGameMetadataValid()) {
             inputOverlay?.refreshControls()
         }
+        updateSurfaceLayout()
 
         AfterDirectoryInitializationRunner().runWithLifecycle(this) {
             run(emulationActivity!!.isActivityRecreated)
@@ -160,6 +163,15 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
     fun initInputPointer() = inputOverlay?.initTouchPointer()
 
     fun refreshInputOverlay() = inputOverlay?.refreshControls()
+
+    private fun updateSurfaceLayout() {
+        val spacer = _binding?.overlaySpacer ?: return
+        val config = resources.configuration
+        if (config.screenWidthDp == 0 || config.screenHeightDp == 0) return
+
+        val screenRatio = config.screenWidthDp.toFloat() / config.screenHeightDp
+        spacer.visibility = if (screenRatio <= 4f / 6f) View.VISIBLE else View.GONE
+    }
 
     fun refreshOverlayPointer() = inputOverlay?.refreshOverlayPointer()
 
@@ -333,6 +345,7 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
         Log.debug("[EmulationFragment] Surface changed. Resolution: $width x $height")
         NativeLibrary.SurfaceChanged(holder.surface)
+        updateOverlaySurfacePosition()
         if (runWhenSurfaceIsValid) {
             runWithValidSurface()
         }
