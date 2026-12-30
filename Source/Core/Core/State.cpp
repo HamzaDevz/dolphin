@@ -22,6 +22,7 @@
 #include "Common/Buffer.h"
 #include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
+#include "Common/Config/Config.h"
 #include "Common/Contains.h"
 #include "Common/FileUtil.h"
 #include "Common/IOFile.h"
@@ -36,6 +37,7 @@
 #include "Common/WorkQueueThread.h"
 
 #include "Core/AchievementManager.h"
+#include "Core/Config/MainSettings.h"
 #include "Core/ConfigManager.h"
 #include "Core/Core.h"
 #include "Core/CoreTiming.h"
@@ -100,6 +102,10 @@ static Common::WorkQueueThreadSP<CompressAndDumpStateArgs> s_compress_and_dump_t
 
 // Don't forget to increase this after doing changes on the savestate system
 constexpr u32 STATE_VERSION = 195;  // Last changed in PR 15077
+
+// odin3: 194 only rewrote the serializer and 195 only dropped DSPLLE's cycle count, so with HLE audio
+// a state of 193 is laid out as one of 195 and still loads.
+constexpr u32 OLDEST_HLE_COMPATIBLE_STATE_VERSION = 193;
 
 // Increase this if the StateExtendedHeader definition changes
 constexpr u32 EXTENDED_HEADER_VERSION = 1;  // Last changed in PR 12217
@@ -724,7 +730,9 @@ static bool ValidateHeaders(const StateHeader& header)
 
     loaded_str = "Dolphin " + oldest_version + " - " + newest_version;
   }
-  else if (loaded_version != STATE_VERSION)
+  else if (loaded_version != STATE_VERSION &&
+           (loaded_version < OLDEST_HLE_COMPATIBLE_STATE_VERSION ||
+            loaded_version > STATE_VERSION || !Config::Get(Config::MAIN_DSP_HLE)))
   {
     success = false;
   }
